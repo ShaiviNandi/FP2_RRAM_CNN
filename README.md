@@ -104,7 +104,7 @@ ARCHITECTURE.md             the design, defined precisely
 results/{csv,figures,logs}  generated outputs
 rtl/                        Verilog periphery and testbenches
 spice/                      ngspice decks and the Verilog-A device model
-run_all.sh                  full pipeline, staged
+run_*_2026-*.sh             the runs behind the paper results
 sync_results.sh             copy generated artefacts into results/
 ```
 
@@ -120,7 +120,7 @@ sync_results.sh             copy generated artefacts into results/
 | `vonneumann_baseline.py` | Digital fetch-and-multiply baseline |
 | `bn_baseline.py` | BatchNorm recalibration baseline |
 | `neurosim_compare.py` | Chip-level cross-check against NeuroSim |
-| `make_figures.py`, `figures_sweeps.py` | Figures and LaTeX tables from the CSVs |
+| `make_paper_figures_2026-11-27.py` | Paper figures from the result CSVs |
 
 ---
 
