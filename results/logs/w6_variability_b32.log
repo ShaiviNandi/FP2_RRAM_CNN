@@ -1,0 +1,64 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b32.pth, B=32, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 92.06%  (111s)
+    sigma=5% blind   seed 1: 92.18%  (109s)
+    sigma=5% blind   seed 2: 92.27%  (109s)
+    sigma=5% blind   seed 3: 92.22%  (106s)
+    sigma=5% blind   seed 4: 92.38%  (106s)
+    sigma=5% wverify seed 0: 92.15%  (106s)
+    sigma=5% wverify seed 1: 92.18%  (105s)
+    sigma=5% wverify seed 2: 92.21%  (109s)
+    sigma=5% wverify seed 3: 92.31%  (107s)
+    sigma=5% wverify seed 4: 92.28%  (112s)
+  sigma= 5.0%  raw    nan%   blind-calib  92.22 +/- 0.11%   write-verify  92.23 +/- 0.06%
+    sigma=10% blind   seed 0: 92.10%  (109s)
+    sigma=10% blind   seed 1: 92.01%  (110s)
+    sigma=10% blind   seed 2: 92.25%  (111s)
+    sigma=10% blind   seed 3: 92.21%  (107s)
+    sigma=10% blind   seed 4: 92.22%  (107s)
+    sigma=10% wverify seed 0: 91.97%  (109s)
+    sigma=10% wverify seed 1: 91.95%  (107s)
+    sigma=10% wverify seed 2: 92.14%  (109s)
+    sigma=10% wverify seed 3: 92.14%  (110s)
+    sigma=10% wverify seed 4: 92.29%  (107s)
+  sigma=10.0%  raw    nan%   blind-calib  92.16 +/- 0.09%   write-verify  92.10 +/- 0.13%
+    sigma=15% blind   seed 0: 91.80%  (107s)
+    sigma=15% blind   seed 1: 91.79%  (105s)
+    sigma=15% blind   seed 2: 91.99%  (106s)
+    sigma=15% blind   seed 3: 91.92%  (108s)
+    sigma=15% blind   seed 4: 92.10%  (107s)
+    sigma=15% wverify seed 0: 91.83%  (107s)
+    sigma=15% wverify seed 1: 91.72%  (108s)
+    sigma=15% wverify seed 2: 91.88%  (110s)
+    sigma=15% wverify seed 3: 91.84%  (110s)
+    sigma=15% wverify seed 4: 92.11%  (109s)
+  sigma=15.0%  raw    nan%   blind-calib  91.92 +/- 0.12%   write-verify  91.88 +/- 0.13%
+    sigma=20% blind   seed 0: 91.24%  (107s)
+    sigma=20% blind   seed 1: 91.45%  (107s)
+    sigma=20% blind   seed 2: 91.44%  (107s)
+    sigma=20% blind   seed 3: 91.58%  (106s)
+    sigma=20% blind   seed 4: 91.89%  (107s)
+    sigma=20% wverify seed 0: 91.39%  (107s)
+    sigma=20% wverify seed 1: 91.44%  (110s)
+    sigma=20% wverify seed 2: 91.38%  (110s)
+    sigma=20% wverify seed 3: 91.52%  (107s)
+    sigma=20% wverify seed 4: 91.62%  (108s)
+  sigma=20.0%  raw    nan%   blind-calib  91.52 +/- 0.21%   write-verify  91.47 +/- 0.09%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %  w-verify %
+------------------------------------------------------------------------------
+   32    5.0%      nan     92.22       92.23
+   32   10.0%      nan     92.16       92.10
+   32   15.0%      nan     91.92       91.88
+   32   20.0%      nan     91.52       91.47
+------------------------------------------------------------------------------
+
+Wrote results/csv/w6_variability_b32.csv

@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
-"""
-format_sweep.py
+"""format_sweep.py
 Why FP2-E1M0 and not some other weight format, answered from the device rather
 than asserted.
-
-Two independent costs decide it, and they pull in opposite directions.
-
-Read margin. A cell holding N conductance levels must keep adjacent levels
-separated despite programming scatter. Levels are placed linearly in
-conductance between G_HRS and G_LRS, the measured endpoints. Programming
-scatter is relative, so absolute spread grows with G and the tightest pair is
-always at the top of the range. Margin is reported in standard deviations and
-converted to a per-cell read error rate.
-
-Storage cost. A format needing more magnitudes than one cell can hold must
-slice across several cells and recombine with a weighted adder tree. That
-multiplies cells per weight, array area, and peripheral depth.
 
 FP2 is the format where both costs are simultaneously minimal: three magnitudes
 is exactly what the device holds reliably, so no slicing is needed and the
@@ -24,8 +10,7 @@ margin stays wide.
 Usage
     python3 format_sweep.py --self-test
     python3 format_sweep.py --sigma 0.05,0.10,0.20
-    python3 format_sweep.py --outdir paper/figures --latex
-"""
+    python3 format_sweep.py --outdir paper/figures --latex"""
 import argparse
 import math
 
@@ -52,12 +37,7 @@ def levels_linear_in_g(n):
 
 
 def margin_sigmas(n, sigma_rel):
-    """Worst adjacent-level separation, in standard deviations.
-
-    Relative scatter makes absolute spread proportional to G, so the worst pair
-    is the top one. Separation is compared against the combined spread of the
-    two levels being distinguished.
-    """
+    """Worst adjacent-level separation, in standard deviations."""
     g = levels_linear_in_g(n)
     worst = float("inf")
     for a, b in zip(g, g[1:]):
@@ -73,12 +53,7 @@ def read_error_rate(n, sigma_rel):
 
 
 def cells_per_weight(magnitudes):
-    """Cells per weight for a 2T2R pair, given how many magnitudes are needed.
-
-    One cell per polarity holds MAGNITUDES_PER_CELL values. More than that
-    requires slicing across cells and recombining, so the count grows
-    logarithmically and an adder tree appears behind it.
-    """
+    """Cells per weight for a 2T2R pair, given how many magnitudes are needed."""
     slices = max(1, math.ceil(math.log(magnitudes, MAGNITUDES_PER_CELL)))
     return 2 * slices, slices
 

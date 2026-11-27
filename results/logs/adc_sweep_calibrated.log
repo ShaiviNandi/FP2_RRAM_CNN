@@ -1,0 +1,50 @@
+dataset: cifar10 (10 classes)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== ADC sweep: python/qat_b32.pth, B=32, 10000 images, full scale: calibrated ===
+           4-bit:  69.56%
+           5-bit:  90.86%
+           6-bit:  92.56%
+           8-bit:  92.53%
+  exact (no ADC):  92.42%
+
+=== ADC sweep: python/qat_b64.pth, B=64, 10000 images, full scale: calibrated ===
+           4-bit:  55.43%
+           5-bit:  90.56%
+           6-bit:  92.24%
+           8-bit:  92.41%
+  exact (no ADC):  92.47%
+
+=== ADC sweep: python/qat_b128.pth, B=128, 10000 images, full scale: calibrated ===
+           4-bit:  65.29%
+           5-bit:  90.58%
+           6-bit:  92.61%
+           8-bit:  92.81%
+  exact (no ADC):  92.81%
+
+=== ADC sweep: python/qat_b256.pth, B=256, 10000 images, full scale: calibrated ===
+           4-bit:  73.35%
+           5-bit:  90.24%
+           6-bit:  92.13%
+           8-bit:  92.42%
+  exact (no ADC):  92.43%
+
+==============================================================================
+DOES A TALLER TILE DEMAND A WIDER ADC?
+==============================================================================
+Top-1 (%) after gain calibration
+  B\bits        4        5        6        8    exact
+------------------------------------------------------------------------------
+      32    69.56    90.86    92.56    92.53    92.42
+      64    55.43    90.56    92.24    92.41    92.47
+     128    65.29    90.58    92.61    92.81    92.81
+     256    73.35    90.24    92.13    92.42    92.43
+------------------------------------------------------------------------------
+Read down a column: if the bits needed to stay within ~1 pt of exact grow with B,
+the ADC energy saved by amortising over more rows is partly handed back, because
+SAR energy scales as 2^N. The net efficiency curve in hw_model assumed a FIXED
+8-bit converter at every B -- if this table says otherwise, that curve needs redoing
+with per-B ADC resolution, and the 2.8x figure will shrink.
+
+Wrote results/csv/adc_sweep_calibrated.csv

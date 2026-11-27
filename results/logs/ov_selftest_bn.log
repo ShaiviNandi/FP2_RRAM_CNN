@@ -1,0 +1,11 @@
+==============================================================
+SELF-TEST
+==============================================================
+  [1] found and recalibrated 1 BN layer(s)
+  [2] running_mean moved off the poisoned value: 3.9941 (was 99.0)
+  [3] BN layers returned to eval mode: True
+  [4] affine weight/bias untouched (retraining-free)
+
+==============================================================
+SELF-TEST PASSED
+==============================================================

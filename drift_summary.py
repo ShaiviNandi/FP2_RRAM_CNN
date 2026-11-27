@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
-"""
-drift_summary.py
+"""drift_summary.py
 Summarises the b2 (R_sense) and b3 (drift-exponent spread) sweeps into the two
 tables the paper needs.
-
-Both sweeps write the schema produced by analog_eval.drift_sweep:
-    block_size, t_seconds, t_label, acc_ideal, raw, stale, recalib
-The cost columns are derived here rather than stored. An earlier
-summariser that expected a `stale_cost` column raised KeyError.
 
     python3 drift_summary.py
 
 Reads drift_nusigma_*.csv and drift_rsense_*.csv from the working directory.
---latex emits both tables ready to \input{}.
-"""
+--latex emits both tables ready to \input{}."""
 import argparse
 import csv
 import glob
@@ -42,12 +35,7 @@ def worth(r):
 
 # =============================================================================
 def summarise_nusigma(latex=False):
-    """B3: at what drift-exponent spread does refresh stop rescuing accuracy?
-
-    The refresh conclusion rests on sigma_nu, the least certain input in the
-    whole model. Reporting the value at which it breaks is more defensible
-    than asserting one number.
-    """
+    """B3: at what drift-exponent spread does refresh stop rescuing accuracy?"""
     files = sorted(glob.glob("drift_nusigma_*.csv"),
                    key=lambda p: float(re.search(r"_([0-9.]+)\.csv", p).group(1)))
     if not files:
@@ -86,21 +74,15 @@ def summarise_nusigma(latex=False):
               f"recalibrated accuracy is {b['recalib']:.2f}% "
               f"({b['recalib_cost']:+.2f} vs ceiling), and refreshing is worth "
               f"only {b['refresh_worth']:+.2f} pts.")
-        print("Report that value as the boundary of the refresh claim.")
+        print("This is the upper bound on sigma_nu for which refresh recovers.")
     else:
-        print("Refresh holds across every value swept; state the range tested.")
+        print("Refresh holds across every sigma_nu swept; no bound reached.")
     return rows
 
 
 # =============================================================================
 def summarise_rsense(latex=False):
-    """B2: does the drift-vs-tile-height trend track R_s, as the mechanism says?
-
-    The proposed explanation is that the stale-calibration error scales with
-    R_s*G_col. If so, the tile-height trend must strengthen as R_s grows and
-    wash out as R_s shrinks. That is a falsifiable prediction, unlike the
-    original observation, which was made after looking at the data.
-    """
+    """B2: does the drift-vs-tile-height trend track R_s, as the mechanism says?"""
     files = sorted(glob.glob("drift_rsense_*.csv"),
                    key=lambda p: float(re.search(r"_([0-9.]+)\.csv", p).group(1)))
     if not files:

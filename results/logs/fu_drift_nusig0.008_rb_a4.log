@@ -1,0 +1,24 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.008, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  recalib  91.37%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t  recalib %  ceiling %
+------------------------------------------------------------------------------------
+  128      1y      91.37      92.40
+------------------------------------------------------------------------------------
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_nusig0.008_rb_a4.csv

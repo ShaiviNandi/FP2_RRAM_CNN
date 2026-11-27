@@ -1,0 +1,297 @@
+activations: --act-bits 4 --act-clip 99.99   alpha: 4 bits
+
+=== wires and BN with 4-bit alpha  19:52
+skip: results/csv/fu_acc_wire_loading_a4.csv already exists
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, mesh gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (43s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  80.73%  (92s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.15%  (100s)
+  raw analog cost                       : -11.37 pts
+  after gain calibration                :  +0.05 pts (recovered +11.42)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (30s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  57.73%  (54s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.10%  (58s)
+  raw analog cost                       : -34.63 pts
+  after gain calibration                :  -0.26 pts (recovered +34.37)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (26s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  12.29%  (38s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.37%  (41s)
+  raw analog cost                       : -80.11 pts
+  after gain calibration                :  -0.03 pts (recovered +80.08)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (25s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (31s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.82%  (33s)
+  raw analog cost                       : -82.12 pts
+  after gain calibration                :  -0.30 pts (recovered +81.82)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       80.73  -11.37       92.15   +0.05     +11.42
+   64        92.36       57.73  -34.63       92.10   -0.26     +34.37
+  128        92.40       12.29  -80.11       92.37   -0.03     +80.08
+  256        92.12       10.00  -82.12       91.82   -0.30     +81.82
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (80.73%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.37%), and the cost varies
+by 0.35 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/fu_acc_wire_mesh_a4.csv
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.10%   raw 81.62%   BN-recal 89.98%   per-column 92.07%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.36%   raw 60.78%   BN-recal 89.37%   per-column 92.24%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.40%   raw 14.05%   BN-recal 88.77%   per-column 92.36%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.12%   raw 10.02%   BN-recal 88.31%   per-column 91.90%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.10    81.62      89.98     92.07     -2.12         -0.03
+   64    92.36    60.78      89.37     92.24     -2.99         -0.12
+  128    92.40    14.05      88.77     92.36     -3.63         -0.04
+  256    92.12    10.02      88.31     91.90     -3.81         -0.22
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 3.81 pts, per-column 0.22 pts.
+BN gap averages 2.55 pts at B<128 and 3.72 pts at B>=128.
+BN recalibration degrades with tile height, as predicted: a
+per-channel scalar cannot represent per-column variation in
+G_col, and that variation grows with M. The per-column
+correction is exact and flat in M. The distinction holds.
+
+Wrote results/csv/fu_bn_nowire_a4.csv
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.10%   raw 80.73%   BN-recal 90.20%   per-column 91.99%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.36%   raw 57.73%   BN-recal 89.41%   per-column 92.17%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.40%   raw 12.29%   BN-recal 88.96%   per-column 92.05%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.12%   raw 10.00%   BN-recal 88.23%   per-column 90.05%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.10    80.73      90.20     91.99     -1.90         -0.11
+   64    92.36    57.73      89.41     92.17     -2.95         -0.19
+  128    92.40    12.29      88.96     92.05     -3.44         -0.35
+  256    92.12    10.00      88.23     90.05     -3.89         -2.07
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 3.89 pts, per-column 2.07 pts.
+BN gap averages 2.42 pts at B<128 and 3.67 pts at B>=128.
+BN recalibration degrades with tile height, as predicted: a
+per-channel scalar cannot represent per-column variation in
+G_col, and that variation grows with M. The per-column
+correction is exact and flat in M. The distinction holds.
+
+Wrote results/csv/fu_bn_wire_a4.csv
+
+=== hardware model, 4-bit alpha  22:21
+fu_b32_a4:
+  per tile: array 242 um2 (1.5%)   ADC 10000 um2 (60.6%)   drivers 3072 um2 (18.6%)   psum 3200 um2   shift-add 0 um2
+  total 29092.3 nJ for 553,648,128 MACs per image = 0.0525 pJ/MAC
+  energy shares (weighted per image): ADC 76.1%   drivers 11.9%   correction multiply 8.9%
+  always-on: 6601.7 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 3.54 uJ/image   vs compute 29.09 uJ/image
+  correction multiply it would replace: 2.60 uJ/image
+  0.70 TOPS   38.1 TOPS/W   0.00 TOPS/mm2
+fu_b64_a4:
+  per tile: array 485 um2 (2.4%)   ADC 10000 um2 (50.4%)   drivers 6144 um2 (31.0%)   psum 3200 um2   shift-add 0 um2
+  total 16276.3 nJ for 553,648,128 MACs per image = 0.0294 pJ/MAC
+  energy shares (weighted per image): ADC 68.0%   drivers 21.3%   correction multiply 8.0%
+  always-on: 1654.8 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 1.77 uJ/image   vs compute 16.28 uJ/image
+  correction multiply it would replace: 1.30 uJ/image
+  1.40 TOPS   68.0 TOPS/W   0.01 TOPS/mm2
+fu_b128_a4:
+  per tile: array 969 um2 (3.7%)   ADC 10000 um2 (37.8%)   drivers 12288 um2 (46.4%)   psum 3200 um2   shift-add 0 um2
+  total 10242.2 nJ for 553,648,128 MACs per image = 0.0185 pJ/MAC
+  energy shares (weighted per image): ADC 56.1%   drivers 35.1%   correction multiply 6.6%
+  always-on: 446.2 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 0.92 uJ/image   vs compute 10.24 uJ/image
+  correction multiply it would replace: 0.67 uJ/image
+  2.60 TOPS   108.1 TOPS/W   0.02 TOPS/mm2
+fu_b256_a4:
+  per tile: array 1938 um2 (4.9%)   ADC 10000 um2 (25.2%)   drivers 24576 um2 (61.9%)   psum 3200 um2   shift-add 0 um2
+  total 7623.8 nJ for 553,648,128 MACs per image = 0.0138 pJ/MAC
+  energy shares (weighted per image): ADC 41.5%   drivers 51.9%   correction multiply 4.9%
+  always-on: 132.3 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 0.51 uJ/image   vs compute 7.62 uJ/image
+  correction multiply it would replace: 0.37 uJ/image
+  4.46 TOPS   145.2 TOPS/W   0.04 TOPS/mm2
+fu_rr_lowR_split_a4:
+  per tile: array 969 um2 (3.2%)   ADC 20000 um2 (66.0%)   drivers 6144 um2 (20.3%)   psum 3200 um2   shift-add 0 um2
+  total 15486.6 nJ for 553,648,128 MACs per image = 0.0280 pJ/MAC
+  energy shares (weighted per image): ADC 74.2%   drivers 11.6%   correction multiply 8.7%
+  always-on: 883.4 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 1.83 uJ/image   vs compute 15.49 uJ/image
+  correction multiply it would replace: 1.35 uJ/image
+  2.63 TOPS   71.5 TOPS/W   0.02 TOPS/mm2
+fu_rr_lowR_single_a4:
+  per tile: array 969 um2 (3.7%)   ADC 10000 um2 (37.8%)   drivers 12288 um2 (46.4%)   psum 3200 um2   shift-add 0 um2
+  total 10906.5 nJ for 553,648,128 MACs per image = 0.0197 pJ/MAC
+  energy shares (weighted per image): ADC 52.7%   drivers 32.9%   correction multiply 6.2%
+  always-on: 442.1 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 0.92 uJ/image   vs compute 10.91 uJ/image
+  correction multiply it would replace: 0.67 uJ/image
+  2.63 TOPS   101.5 TOPS/W   0.02 TOPS/mm2
+fu_rr_highR_split_a4:
+  per tile: array 969 um2 (3.2%)   ADC 20000 um2 (66.0%)   drivers 6144 um2 (20.3%)   psum 3200 um2   shift-add 0 um2
+  total 14865.9 nJ for 553,648,128 MACs per image = 0.0269 pJ/MAC
+  energy shares (weighted per image): ADC 77.3%   drivers 12.1%   correction multiply 9.1%
+  always-on: 887.5 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 1.84 uJ/image   vs compute 14.87 uJ/image
+  correction multiply it would replace: 1.35 uJ/image
+  2.62 TOPS   74.5 TOPS/W   0.02 TOPS/mm2
+
+=== drift: stale vs read-back vs time-law alpha(t), M=128, 1 min .. 1 y  22:21
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=  1min  stale  91.28%   recalib  91.93%   timelaw  92.26%   (ceiling 92.40%)
+  t= 10min  stale  90.20%   recalib  91.88%   timelaw  92.17%   (ceiling 92.40%)
+  t=    1h  stale  88.89%   recalib  91.85%   timelaw  92.21%   (ceiling 92.40%)
+  t=    6h  stale  87.04%   recalib  91.74%   timelaw  92.06%   (ceiling 92.40%)
+  t=    1d  stale  84.89%   recalib  91.69%   timelaw  92.03%   (ceiling 92.40%)
+  t=   1mo  stale  77.78%   recalib  91.74%   timelaw  91.74%   (ceiling 92.40%)
+  t=    1y  stale  70.15%   recalib  91.64%   timelaw  91.65%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    stale %  recalib %  timelaw %  ceiling %
+------------------------------------------------------------------------------------
+  128    1min      91.28      91.93      92.26      92.40
+  128   10min      90.20      91.88      92.17      92.40
+  128      1h      88.89      91.85      92.21      92.40
+  128      6h      87.04      91.74      92.06      92.40
+  128      1d      84.89      91.69      92.03      92.40
+  128     1mo      77.78      91.74      91.74      92.40
+  128      1y      70.15      91.64      91.65      92.40
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 70.15% vs 92.40% ceiling.
+  recalib at that point: +21.49 pts.
+  timelaw at that point: +21.49 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_fine_a4.csv
+
+=== drift: time-law floor vs spread of nu (sigma_nu 0 and 0.008), M=128, 1 y  23:36
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.0, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  stale  70.47%   recalib  91.90%   timelaw  91.90%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    stale %  recalib %  timelaw %  ceiling %
+------------------------------------------------------------------------------------
+  128      1y      70.47      91.90      91.90      92.40
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 70.47% vs 92.40% ceiling.
+  recalib at that point: +21.43 pts.
+  timelaw at that point: +21.42 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_nusig0_a4.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.008, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  stale  71.40%   recalib  90.29%   timelaw  90.99%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    stale %  recalib %  timelaw %  ceiling %
+------------------------------------------------------------------------------------
+  128      1y      71.40      90.29      90.99      92.40
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 71.40% vs 92.40% ceiling.
+  recalib at that point: +18.89 pts.
+  timelaw at that point: +19.59 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_nusig0.008_a4.csv
+DONE 23:59

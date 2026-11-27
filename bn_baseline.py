@@ -1,53 +1,11 @@
 #!/usr/bin/env python3
-"""
-bn_baseline.py
+"""bn_baseline.py
 BatchNorm recalibration as a competing baseline (TODO item N2).
-
-Why this experiment is required:
-BN recalibration is the closest prior art to the per-column loading-gain
-correction: it is retraining-free, it absorbs the systematic column-current
-attenuation caused by crossbar non-idealities, and the literature reports it
-landing within 0.16% of floating point. A reviewer who knows that work will ask
-why a new correction is needed.
-
-The argued difference is that BN parameters are per OUTPUT CHANNEL and can
-therefore only absorb a layer-wide average attenuation, whereas the loading
-gain differs column to column because G_col differs column to column. Until
-now that has been an argument rather than a measurement, and arguments lose to
-measurements.
-
-The prediction the argument makes, which this script tests:
-
-    BN recalibration should partially recover accuracy, and should recover
-    less as tile height grows, because column-to-column spread in G_col grows
-    with M. Per-column calibration should be flat in M, since it is exact.
-
-If BN recalibration matches per-column calibration at every M, the
-contribution is much weaker and the paper must say so.
-
-How BN recalibration is implemented:
-Standard retraining-free procedure, no gradients anywhere:
-
-  1. Convert the network to the raw, UNCORRECTED crossbar path.
-  2. Reset every BatchNorm layer's running_mean and running_var.
-  3. Put only the BN layers into training mode, so forward passes update
-     those running statistics while every other layer stays in eval mode.
-  4. Stream calibration images through the network. The BN layers now measure
-     the attenuated activation statistics the crossbar actually produces.
-  5. Return to eval mode and measure accuracy on the test set.
-
-The affine weight/bias of each BN layer are left untouched: only the running
-statistics are re-estimated, which is what makes this retraining-free.
-
-Calibration images come from the TRAIN split, never the test split. Using test
-images to fit the statistics and then reporting test accuracy would inflate
-the baseline and make the comparison meaningless.
 
 Usage:
     python3 bn_baseline.py --self-test
 
-    python3 bn_baseline.py --sweep 32,64,128,256 --data-dir ./data         --max-images 0 --adc-bits 6 --out-csv bn_baseline.csv
-"""
+    python3 bn_baseline.py --sweep 32,64,128,256 --data-dir ./data         --max-images 0 --adc-bits 6 --out-csv bn_baseline.csv"""
 import argparse
 import csv
 import sys
@@ -62,11 +20,7 @@ import analog_eval as ae
 
 # =============================================================================
 def train_loader(data_dir, n_images, batch, dataset="cifar10"):
-    """Calibration images, drawn from the TRAIN split.
-
-    Test images are never used to fit the BN statistics. Doing so would let
-    the baseline see the evaluation set and would overstate it.
-    """
+    """Calibration images, drawn from the TRAIN split."""
     cls_name, mean, std, _ = ae.DATASETS[dataset]
     tfm = T.Compose([T.ToTensor(), T.Normalize(mean, std)])
     ds = getattr(torchvision.datasets, cls_name)(
@@ -74,9 +28,7 @@ def train_loader(data_dir, n_images, batch, dataset="cifar10"):
     if n_images and n_images < len(ds):
         # Stride rather than truncate. cifar_loader does the same for the test
         # split, for the reason given there: these sets are class-ordered in
-        # places, so the first N images can cover only a few classes. BN
-        # statistics fitted on a class-skewed sample would be measuring the
-        # wrong distribution and would understate the baseline.
+        # places, so the first N images can cover only a few classes.
         idx = list(range(0, len(ds), max(len(ds) // n_images, 1)))[:n_images]
         ds = torch.utils.data.Subset(ds, idx)
     return torch.utils.data.DataLoader(ds, batch_size=batch, shuffle=False,
@@ -84,12 +36,7 @@ def train_loader(data_dir, n_images, batch, dataset="cifar10"):
 
 
 def recalibrate_bn(model, loader, device, max_batches=None):
-    """Re-estimate BN running statistics on the crossbar's own activations.
-
-    Only the BN layers are switched to training mode. Leaving the whole model
-    in train mode would also enable dropout and any other stochastic path,
-    which would corrupt the statistics being measured.
-    """
+    """Re-estimate BN running statistics on the crossbar's own activations."""
     bns = [m for m in model.modules()
            if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d))]
     if not bns:
@@ -113,13 +60,7 @@ def recalibrate_bn(model, loader, device, max_batches=None):
 
 # =============================================================================
 def compare(ckpt, block, args, device):
-    """Four numbers at one tile height.
-
-    ideal      digital-exact FP2, the ceiling
-    raw        uncorrected crossbar
-    bn         uncorrected crossbar plus BN recalibration
-    corrected  per-column loading-gain calibration (this work)
-    """
+    """Four numbers at one tile height."""
     test = ae.cifar_loader(args.data_dir, args.max_images, args.batch_size,
                            args.dataset)[0]
     calib = train_loader(args.data_dir, args.calib_images, args.batch_size,
@@ -134,6 +75,9 @@ def compare(ckpt, block, args, device):
                          skip_first_last=not args.no_skip_first_last,
                          mode=mode, verbose=False, adc_bits=args.adc_bits,
                          dtype=ae.DTYPE[args.dtype])
+        # Same ADC policy as analog_eval.py: full scale fitted on training
+        # images and frozen (no-op for 'ideal', which has no ADC).
+        ae.prepare_adc(m, args, device)
         out[label] = ae.top1(m, test, device)
         del m
 
@@ -145,7 +89,12 @@ def compare(ckpt, block, args, device):
                      skip_first_last=not args.no_skip_first_last,
                      mode="analog", verbose=False, adc_bits=args.adc_bits,
                      dtype=ae.DTYPE[args.dtype])
+    # The ADC references are fitted before BN recalibration, so the
+    # recalibration passes see a realistic converter, and fitted again after
+    # it, because new BN statistics change the inputs of every later layer.
+    ae.prepare_adc(m, args, device)
     n_bn = recalibrate_bn(m, calib, device, args.calib_batches)
+    ae.prepare_adc(m, args, device)
     out["bn"] = ae.top1(m, test, device)
     del m
 
@@ -181,8 +130,6 @@ def self_test():
     print(f"  [3] BN layers returned to eval mode: {not bn.training}")
     assert not bn.training
 
-    # Affine parameters must be untouched -- this is what makes it
-    # retraining-free rather than a one-layer fine-tune.
     assert torch.allclose(bn.weight, torch.ones_like(bn.weight))
     assert torch.allclose(bn.bias, torch.zeros_like(bn.bias))
     print("  [4] affine weight/bias untouched (retraining-free)")
@@ -208,23 +155,39 @@ def main():
                     help="Train-split images used to re-estimate BN statistics.")
     ap.add_argument("--calib-batches", type=int, default=0,
                     help="Cap on calibration batches; 0 = all.")
-    ap.add_argument("--batch-size", type=int, default=256)
+    ap.add_argument("--batch-size", type=int, default=128,
+                    help="Must match analog_eval.py (128): the ADC full-scale fit "
+                         "depends slightly on how calibration images are batched.")
     ap.add_argument("--tile-k", type=int, default=16)
     ap.add_argument("--r-sense", type=float, default=20.0)
     ap.add_argument("--vread", type=float, default=0.1)
     ap.add_argument("--scale-mode", default="e8m0")
     ap.add_argument("--adc-bits", type=int, default=6)
+    ap.add_argument("--adc-fs-mode", default="calibrated",
+                    choices=["calibrated", "oracle"],
+                    help="ADC full scale: fitted on training images and frozen "
+                         "(default), or the peak of the current test batch "
+                         "('oracle', the behaviour before 2026-11-23).")
+    ap.add_argument("--adc-fs-calib-images", type=int, default=512)
+    ap.add_argument("--adc-fs-headroom", type=float, default=1.0)
+    ap.add_argument("--adc-fs-granularity", default="tile",
+                    choices=["tile", "layer"])
     ap.add_argument("--dtype", default="float32")
     ap.add_argument("--no-skip-first-last", action="store_true")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out-csv", default=None)
     ap.add_argument("--self-test", action="store_true")
+    # Readout, device point and wires: the same flags as analog_eval.py, so
+    # both scripts model the same chip (--sense, --r-scale, --r-access,
+    # --r-wl, --r-drv, --r-bl, --wire-correction, --wire-workers, --wire-cache).
+    ae.add_device_args(ap)
     args = ap.parse_args()
 
     if args.self_test:
         self_test()
         return
 
+    ae.configure_from_args(args)
     device = torch.device(args.device or
                           ("cuda" if torch.cuda.is_available() else "cpu"))
     print(f"device: {device}   dataset: {args.dataset}")

@@ -1,0 +1,90 @@
+activations: --act-bits 4 --act-clip 99.99   alpha: 4 bits
+
+=== read-back refresh, M=128, 1 min .. 1 y  18:46
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=  1min  recalib  92.21%   (ceiling 92.40%)
+  t= 10min  recalib  92.03%   (ceiling 92.40%)
+  t=    1h  recalib  91.99%   (ceiling 92.40%)
+  t=    6h  recalib  92.08%   (ceiling 92.40%)
+  t=    1d  recalib  92.01%   (ceiling 92.40%)
+  t=   1mo  recalib  91.96%   (ceiling 92.40%)
+  t=    1y  recalib  92.04%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t  recalib %  ceiling %
+------------------------------------------------------------------------------------
+  128    1min      92.21      92.40
+  128   10min      92.03      92.40
+  128      1h      91.99      92.40
+  128      6h      92.08      92.40
+  128      1d      92.01      92.40
+  128     1mo      91.96      92.40
+  128      1y      92.04      92.40
+------------------------------------------------------------------------------------
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_fine_rb_a4.csv
+
+=== read-back refresh vs spread of nu (sigma_nu 0 and 0.008), M=128, 1 y  19:12
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.0, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  recalib  92.23%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t  recalib %  ceiling %
+------------------------------------------------------------------------------------
+  128      1y      92.23      92.40
+------------------------------------------------------------------------------------
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_nusig0_rb_a4.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.008, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  recalib  91.37%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t  recalib %  ceiling %
+------------------------------------------------------------------------------------
+  128      1y      91.37      92.40
+------------------------------------------------------------------------------------
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_nusig0.008_rb_a4.csv
+DONE 19:21

@@ -1,0 +1,11 @@
+[1] ideal wires reproduce the shared-sense formula
+    M=   8: max error 1.3e-06 of the largest coefficient
+    M=  32: max error 4.1e-06 of the largest coefficient
+    M= 128: max error 8.9e-06 of the largest coefficient
+[2] one column, one row, wires: series circuit by hand
+    mesh 9.851731442e-05  hand 9.851731442e-05
+[0] workers start light (no torch, one BLAS thread)
+    2 workers, torch imported in a worker: False
+[3] layer_coeffs: tiling, column groups, serial == parallel, cache
+    shape (3, 16, 40); serial == parallel == cached, groups placed right: True
+SELF-TEST PASSED

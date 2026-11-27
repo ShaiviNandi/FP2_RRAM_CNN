@@ -1,0 +1,74 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32_s1.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.30%  (33s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.74%  (70s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.11%  (76s)
+  raw analog cost                       : -10.56 pts
+  after gain calibration                :  -0.19 pts (recovered +10.37)
+
+--- python/qat_b64_s1.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.30%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  56.73%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.06%  (45s)
+  raw analog cost                       : -35.57 pts
+  after gain calibration                :  -0.24 pts (recovered +35.33)
+
+--- python/qat_b128_s1.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.26%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  21.58%  (30s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.15%  (32s)
+  raw analog cost                       : -70.68 pts
+  after gain calibration                :  -0.11 pts (recovered +70.57)
+
+--- python/qat_b256_s1.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.23%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.06%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.00%  (26s)
+  raw analog cost                       : -82.17 pts
+  after gain calibration                :  -0.23 pts (recovered +81.94)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.30       81.74  -10.56       92.11   -0.19     +10.37
+   64        92.30       56.73  -35.57       92.06   -0.24     +35.33
+  128        92.26       21.58  -70.68       92.15   -0.11     +70.57
+  256        92.23       10.06  -82.17       92.00   -0.23     +81.94
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.74%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.15%), and the cost varies
+by 0.13 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/w5_eval_s1.csv

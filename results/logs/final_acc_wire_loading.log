@@ -1,0 +1,225 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.42%  (26s)
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 2 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 4 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 8 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.99%  (63s)
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 2 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 4 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 8 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.19%  (68s)
+  raw analog cost                       : -10.43 pts
+  after gain calibration                :  -0.23 pts (recovered +10.20)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.47%  (18s)
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 2 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 4 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  60.89%  (36s)
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 2 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 4 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.31%  (39s)
+  raw analog cost                       : -31.58 pts
+  after gain calibration                :  -0.16 pts (recovered +31.42)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.81%  (15s)
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 2 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  12.66%  (24s)
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 2 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.40%  (25s)
+  raw analog cost                       : -80.15 pts
+  after gain calibration                :  -0.41 pts (recovered +79.74)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.43%  (14s)
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 32 tile groups: 288 tiles of 256x16, 16 s (444 ms per tile per worker)
+    mesh 18 x 32 tile groups: 576 tiles of 256x16, 30 s (412 ms per tile per worker)
+    mesh 1 x 32 tile groups: 32 tiles of 256x16, 2 s (411 ms per tile per worker)
+    mesh 18 x 32 tile groups: 576 tiles of 256x16, 28 s (386 ms per tile per worker)
+    mesh 18 x 32 tile groups: 576 tiles of 256x16, 26 s (367 ms per tile per worker)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (19s)
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 1 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  90.83%  (20s)
+  raw analog cost                       : -82.43 pts
+  after gain calibration                :  -1.60 pts (recovered +80.83)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.42       81.99  -10.43       92.19   -0.23     +10.20
+   64        92.47       60.89  -31.58       92.31   -0.16     +31.42
+  128        92.81       12.66  -80.15       92.40   -0.41     +79.74
+  256        92.43       10.00  -82.43       90.83   -1.60     +80.83
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.99%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.40%), and the cost varies
+by 1.44 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/final_acc_wire_loading.csv

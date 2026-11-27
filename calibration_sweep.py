@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""
-ReRAM RESET-pulse calibration sweep.
-
-Rather than hand-picking one pulse amplitude/width at a time, this script
-drives ngspice through a grid of (amplitude, width) combinations for a
-single rram_v_1_0_0 cell, and for each one:
-  1. Applies the RESET pulse (program phase) through a LOW-IMPEDANCE write
-     path (confirmed necessary -- see the session notes below).
-  2. Applies a small, brief READ pulse (compute phase) to measure the
-     resulting cell resistance without disturbing it further.
-  3. Reports the resulting resistance and a rough magnitude-level
-     classification (near-LRS / intermediate / near-HRS).
-
-WHY A LOW-IMPEDANCE WRITE PATH: this model's cell current is exponential
-in Vtb (Itb = I0*exp(-gap/g0)*sinh(Vtb/V0), V0=0.25V), so the cell's own
-terminal voltage self-limits, diode-like, regardless of how hard the device is driven at the
-supply, UNLESS the series (sense/write) resistance is small enough that it
-doesn't eat the applied voltage. Confirmed experimentally in this session:
-1kOhm sense resistor -> no observable RESET even at -8V supply. 20Ohm
-write-path resistor -> clear ~390x resistance change at just -3V. This
-script defaults to a 20Ohm write-path resistor for that reason; the READ
-path in a final design would typically use a separate, larger sense
-resistor for good read margin -- this script isn't trying to design that
-read circuit, just characterize the cell's write response.
+"""ReRAM RESET-pulse calibration sweep.
 
 WHAT this does not MODEL: thermal accumulation across repeated pulses
 (each sweep point starts from a fresh gap_ini), and it does not attempt to
@@ -36,8 +13,7 @@ Usage:
     python3 calibration_sweep.py --osdi rram_v_1_0_0.osdi         --widths 5 10 20 40 80 160 --voltages -1.0 -1.5 -2.0 -2.5 -3.0
 
 Requires: ngspice (built with OSDI support, per this session's build) on
-PATH, or pass --ngspice-bin /path/to/ngspice.
-"""
+PATH, or pass --ngspice-bin /path/to/ngspice."""
 import argparse
 import subprocess
 import sys
@@ -207,12 +183,8 @@ def main():
                 continue
 
             r_cell = abs(args.vread / i_read) - args.r_program
-            # Estimate the voltage that actually landed on the cell during
-            # programming (approximation using the cell's LRS-state
-            # resistance at the start of the program pulse, since the exact
-            # dynamic op point during programming isn't in this row -- this
-            # is a rough indicator for interpreting the sweep, not a
-            # precise per-run measurement).
+            # Approximate the voltage that landed on the cell during
+            # programming, using its LRS-state resistance at pulse onset.
             prog_v_est = voltage * r_lrs_ref / (r_lrs_ref + args.r_program)
 
             ratio = r_cell / r_lrs_ref

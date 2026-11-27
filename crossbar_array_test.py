@@ -1,47 +1,13 @@
 #!/usr/bin/env python3
-"""
-M x K differential (2T2R) ReRAM crossbar array: matrix-vector multiply,
+"""M x K differential (2T2R) ReRAM crossbar array: matrix-vector multiply,
 and (via im2col) convolution -- built directly on the validated single-
 column MAC unit in column_mac_test.py / column_mac_kcl_only.py.
-
-SIGNED WEIGHTS -- WHY DIFFERENTIAL (2T2R) NOW
-    The single-cell tests this session got signed weights by flipping the
-    READ voltage's polarity per cell. That only works in isolation -- on a
-    real shared wordline, every cell on that row sees the same physical
-    voltage at the same instant, so +V cannot be applied to one cell and -V
-    to its neighbor. Real signed crossbars (and this project's own name,
-    EvoCIM-2T2R) use a differential pair per weight instead: R+ and R-.
-    Whichever side represents the sign gets the calibrated magnitude
-    resistance; the OTHER side is driven fully HRS ("off", magnitude 0).
-    Reading both bitline currents and subtracting (I+ - I-) reproduces the
-    signed weighted sum using only one shared positive read voltage per
-    row -- exactly as a real 2T2R array works.
-
-DATAFLOW -- WEIGHT-STATIONARY (same two-phase split as this session)
-    Phase 1, PROGRAM (once): decompose every weight into (R+, R-), then
-    sequentially program every physical cell using the exact calibrated
-    pulse recipe validated in column_mac_test.py (WIDTH_FOR_MAGNITUDE,
-    R_FOR_MAGNITUDE, the DRIVER_IDLE_V epsilon fix, switch-closed-at-t=0).
-    this FILE does not YET GENERATE THAT DYNAMIC PROGRAMMING NETLIST for
-    the full array -- see the note in build_array_read_netlist() below for
-    why, and what the next step looks like.
-
-    Phase 2, READ (many times, cheap): once cells are programmed, reuse
-    them for every new activation vector -- e.g. once per output pixel's
-    receptive-field patch in a convolution -- WITHOUT reprogramming. This
-    file implements Phase 2 as a fixed-resistor netlist (mirroring
-    column_mac_kcl_only.py exactly, just generalized to K columns and
-    differential pairs), because validating the ARRAY MATH first, before
-    paying for full dynamic-programming simulation cost across many cells,
-    is the same order of operations this whole session followed for one
-    column.
 
 Usage (matmul demo):
     python3 crossbar_array_test.py --demo-matmul
 
 Usage (convolution demo):
-    python3 crossbar_array_test.py --demo-conv
-"""
+    python3 crossbar_array_test.py --demo-conv"""
 import argparse
 import sys
 
@@ -57,11 +23,8 @@ def quantize_to_fp2(w):
 
 
 def decompose_differential(w):
-    """Return (width_p, width_n, r_p, r_n) for one signed weight using
-    2T2R differential encoding. The magnitude side uses the calibrated
-    pulse width; the OFF side always uses the 0.0-magnitude (full HRS)
-    width, since an unused polarity must be explicitly driven off, not
-    left at its arbitrary default state."""
+    """Return (width_p, width_n, r_p, r_n) for one signed weight using 2T2R
+    differential encoding."""
     w_q = quantize_to_fp2(w)
     mag = abs(w_q)
     off_width = col.WIDTH_FOR_MAGNITUDE[0.0]
@@ -76,13 +39,9 @@ def decompose_differential(w):
 
 def build_array_read_netlist(W, activations, r_sense=20.0, vread_base=0.1,
                               results_file="array_results.txt"):
-    """Fixed-resistor READ-ONLY netlist for an M x K differential crossbar,
-    given a weight matrix W (list of M rows, each a list of K weights) and
-    an activation vector (length M). Mirrors column_mac_kcl_only.py's
-    approach exactly, generalized: one shared wordline per row feeds ALL
-    K columns' differential cell pairs in parallel (this IS the real
-    crossbar topology -- no per-column driver duplication), and each
-    column has its own positive/negative bitline with its own Rsense.
+    """Fixed-resistor READ-ONLY netlist for an M x K differential crossbar, given
+    a weight matrix W (list of M rows, each a list of K weights) and an
+    activation vector (length M).
 
     NOT YET IMPLEMENTED: the dynamic PROGRAMMING netlist that actually
     RESETs each of the 2*M*K physical cells to reach these resistances.
@@ -90,8 +49,7 @@ def build_array_read_netlist(W, activations, r_sense=20.0, vread_base=0.1,
     slots to per-(row, column, polarity) slots (2*M*K sequential program
     operations instead of M) -- happy to build that next once this array
     MATH is confirmed correct, same order this session validated the
-    single column: KCL-only first (this), dynamic programming second.
-    """
+    single column: KCL-only first (this), dynamic programming second."""
     M = len(activations)
     K = len(W[0])
     lines = ["* M x K differential (2T2R) crossbar -- fixed-resistor READ-ONLY", ""]
@@ -118,13 +76,10 @@ def build_array_read_netlist(W, activations, r_sense=20.0, vread_base=0.1,
 
 
 def golden_array_matmul(W, activations, r_sense=20.0, vread_base=0.1):
-    """Exact nodal-analysis golden model for the same M x K differential
-    crossbar (circuit-exact, includes shared-Rsense loading -- same
-    caveat column_mac_kcl_only.py documented: this loading error grows
-    with M and with how many cells are near-LRS). Columns are electrically
-    independent given a shared wordline voltage (no cross-column coupling
-    in this topology), so each column is solved separately.
-    Returns a list of K differential currents (I+ - I-), one per output."""
+    """Exact nodal-analysis golden model for the same M x K differential crossbar
+    (circuit-exact, includes shared-Rsense loading -- same caveat
+    column_mac_kcl_only.py documented: this loading error grows with M and with
+    how many cells are near-LRS)."""
     M = len(activations)
     K = len(W[0])
     results = []
@@ -204,13 +159,11 @@ def kernels_to_weight_matrix(kernels):
 
 
 def conv2d_via_crossbar(input_fmap, kernels, stride=1, r_sense=20.0, vread_base=0.1):
-    """Maps a full conv2d onto the crossbar via im2col + weight-stationary
-    reuse: kernels load ONCE as the K = C_out columns; every output
-    pixel's receptive-field patch streams through as a new activation
-    vector against the SAME programmed weights -- no reprogramming per
-    pixel, matching real CiM weight-stationary dataflow.
-    Returns (outputs, out_h, out_w) where outputs[p] is a length-C_out
-    list of golden differential currents for output pixel p."""
+    """Maps a full conv2d onto the crossbar via im2col + weight-stationary reuse:
+    kernels load ONCE as the K = C_out columns; every output pixel's
+    receptive-field patch streams through as a new activation vector against
+    the SAME programmed weights -- no reprogramming per pixel, matching real
+    CiM weight-stationary dataflow."""
     kh = len(kernels[0][0])
     kw = len(kernels[0][0][0])
     W = kernels_to_weight_matrix(kernels)
@@ -224,29 +177,12 @@ def build_array_program_and_read_netlist(osdi_path, W, activations, r_sense=20.0
                                           switch_settle_ns=0.04,
                                           results_file="array_dynamic_results.txt"):
     """Full dynamic program-then-read netlist for the M x K x 2 (differential)
-    crossbar. Generalizes column_mac_test.py's per-row program-then-read
-    pattern to 2*M*K sequential program slots (one per row/column/polarity
-    triple), with every fix validated this session baked in from the start:
-      - switches start CLOSED at t=0 (never open at t=0 -- the root cause
-        of the "1T1R corrupts intermediate-state programming" bug),
-      - idle driver holds use DRIVER_IDLE_V (tiny nonzero epsilon), never
-        literal 0V (the second root cause found this session),
-      - pulse widths/resistances come from column_mac_test.py's
-        switch-in-loop recalibrated WIDTH_FOR_MAGNITUDE / R_FOR_MAGNITUDE.
+    crossbar.
 
     KEY STRUCTURAL POINT: the driver is genuinely shared per physical row
     (one wordline drives all K columns), but each row's driver PWL must
     now carry 2K separate pulses in sequence -- one per cell that row
-    owns -- instead of the single-column case's at-most-one pulse.
-
-    Programming order is fully sequential (row-major: for each row, for
-    each column, for each polarity) -- 2*M*K total program slots. Real
-    hardware would parallelize column programming within a row-select
-    window; this sticks to strict sequential slots for a direct,
-    unambiguous generalization of the already-validated single-column
-    approach. After all programming, every row's driver switches to its
-    activation-scaled READ voltage and every switch closes simultaneously
-    for one parallel read across all M rows and K columns."""
+    owns -- instead of the single-column case's at-most-one pulse."""
     M = len(activations)
     K = len(W[0])
     PROGRAM_VOLTAGE = col.PROGRAM_VOLTAGE
@@ -353,12 +289,8 @@ def build_array_program_and_read_netlist_1t1r(osdi_path, W, activations, r_sense
                                                switch_settle_ns=0.04,
                                                results_file="array_1t1r_dynamic_results.txt"):
     """1T1R (single-ended) counterpart to build_array_program_and_read_netlist:
-    M*K sequential program slots instead of 2*M*K (no polarity dimension,
-    no differential pair), one bitline per column instead of two. Same
-    fixes baked in (switch closed at t=0, DRIVER_IDLE_V epsilon holds,
-    switch-in-loop calibration). Negative weights are clipped to 0 by
-    decompose_single_ended -- this netlist will faithfully reproduce that
-    real limitation, not paper over it."""
+    M*K sequential program slots instead of 2*M*K (no polarity dimension, no
+    differential pair), one bitline per column instead of two."""
     M = len(activations)
     K = len(W[0])
     PROGRAM_VOLTAGE = col.PROGRAM_VOLTAGE
@@ -447,19 +379,11 @@ def build_array_program_and_read_netlist_1t1r(osdi_path, W, activations, r_sense
     return "\n".join(lines)
 
 
-
 def build_conv_dynamic_netlist(osdi_path, kernels, input_fmap, stride=1, r_sense=20.0,
                                 vread_base=0.1, slot_duration=240.0, switch_settle_ns=0.04,
                                 read_window_ns=2.0, results_file="conv_dynamic_results.txt"):
-    """Full dynamic program-then-MULTI-read netlist for convolution via
-    im2col + weight-stationary reuse. This is ONE continuous ngspice
-    transient (device state only persists within a single simulation):
-    kernels are programmed ONCE using the same 2*M*K sequential program
-    slots as build_array_program_and_read_netlist(), then EVERY output
-    pixel's receptive-field patch gets its own short READ window
-    immediately after -- switches stay closed throughout all read windows
-    (no reprogramming between patches), row driver voltages step to a
-    new patch's activation values at each window boundary.
+    """Full dynamic program-then-MULTI-read netlist for convolution via im2col +
+    weight-stationary reuse.
 
     Returns (netlist_text, read_window_times, out_h, out_w, K) where
     read_window_times is [(patch_index, window_start_ns, window_end_ns), ...]
@@ -581,11 +505,8 @@ def build_conv_dynamic_netlist(osdi_path, kernels, input_fmap, stride=1, r_sense
 def build_conv_dynamic_netlist_1t1r(osdi_path, kernels, input_fmap, stride=1, r_sense=20.0,
                                      vread_base=0.1, slot_duration=240.0, switch_settle_ns=0.04,
                                      read_window_ns=2.0, results_file="conv_1t1r_dynamic_results.txt"):
-    """1T1R (single-ended) counterpart to build_conv_dynamic_netlist: M*K
-    program slots instead of 2*M*K, one bitline per column. Same
-    weight-stationary multi-read-window structure. Negative kernel
-    weights are clipped to 0 (decompose_single_ended), reproducing the
-    real 1T1R sign limitation in the actual simulated netlist."""
+    """1T1R (single-ended) counterpart to build_conv_dynamic_netlist: M*K program
+    slots instead of 2*M*K, one bitline per column."""
     kh = len(kernels[0][0])
     kw = len(kernels[0][0][0])
     W = kernels_to_weight_matrix(kernels)
@@ -732,17 +653,15 @@ def decompose_single_ended(w):
     NOT representable and is clipped to 0 here (documented, not hidden).
     Returns (width, r) for the single cell."""
     w_q = quantize_to_fp2(w)
-    mag = max(w_q, 0.0)  # negative weights lost -- this IS the 1T1R cost
+    mag = max(w_q, 0.0)
     return col.WIDTH_FOR_MAGNITUDE[mag], col.R_FOR_MAGNITUDE[mag]
 
 
 def build_array_read_netlist_1t1r(W, activations, r_sense=20.0, vread_base=0.1,
                                    results_file="array_1t1r_results.txt"):
-    """Fixed-resistor READ-ONLY netlist, 1T1R (single-ended) version: ONE
-    bitline per column instead of a differential pair, M cells per column
-    instead of 2M. Half the physical cells and half the bitlines/Rsense/
-    TIA channels of the 2T2R version -- at the cost of losing all negative
-    weight contributions (clipped to 0 in decompose_single_ended)."""
+    """Fixed-resistor READ-ONLY netlist, 1T1R (single-ended) version: ONE bitline
+    per column instead of a differential pair, M cells per column instead of
+    2M."""
     M = len(activations)
     K = len(W[0])
     lines = ["* M x K 1T1R (single-ended, unsigned) crossbar -- fixed-resistor READ-ONLY", ""]
@@ -820,12 +739,11 @@ def random_fp2_matrix(M, K, seed=0, sparsity=0.15):
 
 
 def loading_error_sweep(K=8, r_sense=20.0, vread_base=0.1, m_values=(4, 8, 16, 32, 64, 128), seed=0):
-    """Sweep M (holding K, r_sense fixed) and report the shared-Rsense
-    loading error at each size -- this number determines how
-    big a single physical tile can be before passive Rsense readout stops
-    being good enough, requiring either a smaller tile (partial sums
-    combined digitally across tiles) or an active virtual-ground TIA
-    instead of a passive sense resistor."""
+    """Sweep M (holding K, r_sense fixed) and report the shared-Rsense loading
+    error at each size -- this number determines how big a single physical tile
+    can be before passive Rsense readout stops being good enough, requiring
+    either a smaller tile (partial sums combined digitally across tiles) or an
+    active virtual-ground TIA instead of a passive sense resistor."""
     activations = None
     results = []
     for M in m_values:
@@ -848,7 +766,7 @@ def _print_loading_error_sweep(K, r_sense, vread_base, m_values, seed):
         flag = "  <-- likely needs tiling or active TIA" if avg_err > 20.0 else ""
         print(f"{M:6d} {avg_err:10.2f} {max_err:10.2f}{flag}")
     print()
-    print("Rule of thumb from this sweep: once avg loading error crosses ~20%, either")
+    print("Once average loading error crosses ~20%, the options are:")
     print("(a) split into multiple smaller tiles and sum partial results digitally after")
     print("    the ADC (the standard real-hardware answer, matches the 'tile' concept),")
     print("(b) replace the passive Rsense readout with an active virtual-ground TIA")
@@ -964,11 +882,8 @@ def main():
         print("resistances across the full array, not just a fixed-resistor approximation.")
 
     if args.demo_dynamic_conv:
-        # Deliberately small: 1 input channel, 3x3 input, 2x2 kernels,
-        # 2 output channels -> M=4, K=2, 16 physical cells, 4 read windows
-        # (2x2 output). Keeps total simulated time comparable to the
-        # matmul demos rather than scaling straight up from --demo-conv's
-        # 2-channel example (which would need 72 cells).
+        # Deliberately small: 1 input channel, 3x3 input, 2x2 kernels, 2 output
+        # channels -> M=4, K=2, 16 physical cells, 4 read windows (2x2 output).
         input_fmap = [[[1, 0, 1], [0, 1, 0], [1, 0, 1]]]
         kernels = [
             [[[1, -1], [0.5, 0]]],

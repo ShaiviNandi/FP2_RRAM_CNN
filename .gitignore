@@ -52,3 +52,6 @@ paper/figures/
 # lists. Kept on disk, not published.
 notes/
 tidy_repo.sh
+
+# Local clutter awaiting deletion
+_to_delete/

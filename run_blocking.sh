@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
 # run_blocking.sh -- the "before submission" runbook.
-#
-# Every item from TODO.md sections A (blocking) and B (important) that can be
-# executed. A1 (novelty search) is manual and is not included.
-#
 #   bash run_blocking.sh            list the stages
 #   bash run_blocking.sh a2         run one stage
 #   bash run_blocking.sh blocking   A2 + A3 + A4       (~20 min)
-#   bash run_blocking.sh important  B1..B6             (overnight)
 #   bash run_blocking.sh all        everything
-#
-# Live output: every stage streams to the terminal AND to logs/<stage>.log.
 # =============================================================================
 set -u
 cd "$(dirname "$0")"
@@ -80,7 +73,7 @@ stage_a3() {
 }
 
 # -----------------------------------------------------------------------------
-# A4  RESULTS.md is stale and contradicts REPORT.md. Two documents that
+# A4 RESULTS.md is stale and contradicts REPORT.md.
 #     disagree are worse than one. Archive it rather than delete, so nothing
 #     is lost if a number in it turns out to be the only surviving copy.
 # -----------------------------------------------------------------------------
@@ -97,8 +90,7 @@ stage_a4() {
 }
 
 # -----------------------------------------------------------------------------
-# B1  Error bars. The per-seed SDs were ALREADY being written to the CSV and
-#     silently dropped by the table/plot generators; that is now fixed in
+# B1 Error bars. The per-seed SDs were ALREADY being written to the CSV and
 #     figures_sweeps.py. This re-runs variability at 10 seeds so the SDs are
 #     meaningful, then regenerates. If variability.csv already has 10 seeds,
 #     skip straight to stage_a3.
@@ -166,7 +158,6 @@ stage_b2() {
 # B4  Quantify the level-mapping error.
 #     The three programmed states do not land on {0, 0.5, 1}:
 #     R_MID/R_LRS = 2.0262 (not 2), and finite HRS subtracts ~0.25% from every
-#     level. This is SEPARATE from the readout error the paper fixes, and is
 #     currently absorbed into the reported digital ceiling. Pure analysis,
 #     no GPU needed.
 # -----------------------------------------------------------------------------
@@ -236,9 +227,7 @@ stage_b5() {
 #     which is why the two configurations differ little in TOPS/W.
 # -----------------------------------------------------------------------------
 stage_b6() {
-  # Search the usual places. A bare "NEUROSIM_DIR=... " on its own shell line
-  # is not exported and a child bash never sees it, so the path is detected
-  # rather than inherited.
+  # Search the usual places. A bare "NEUROSIM_DIR=...
   local NS=""
   for cand in "${NEUROSIM_DIR:-}" ../DNN_NeuroSim_V1.4 ~/DNN_NeuroSim_V1.4 \
               ~/fp2_reram/DNN_NeuroSim_V1.4 /opt/DNN_NeuroSim_V1.4; do
@@ -258,8 +247,7 @@ stage_b6() {
   echo "   | ^^ both must read 542.8 and 218587.2 with NO trailing multiplier"
 
   # NeuroSim's inference flow loads a pretrained checkpoint and will not run
-  # without it. The path is relative to Inference_pytorch, so the working
-  # directory matters as much as the file.
+  # without it.
   if [ ! -f "$NS/Inference_pytorch/log/VGG8.pth" ]; then
     echo "!!! b6 blocked: $NS/Inference_pytorch/log/VGG8.pth is missing."
     echo "    NeuroSim ships this checkpoint via a download link in its"
@@ -282,7 +270,6 @@ stage_b6() {
 
 # -----------------------------------------------------------------------------
 # B7  Replace the two weakest assumptions with sourced numbers, and report all
-#     variants side by side rather than picking the flattering one.
 #     ADC and cell area are the constants that dominate area and energy, and
 #     both are currently round placeholders.
 # -----------------------------------------------------------------------------
@@ -298,8 +285,7 @@ stage_b7() {
       --report hw_adc_default.json
 
   # NeuroSim sizes the ADC from transistor-level models; its area estimate is
-  # better grounded than a round 0.005 mm2. Values below are placeholders to
-  # be replaced with what b6 actually prints.
+  # better grounded than a round 0.005 mm2.
   run b7_neurosim "NeuroSim-sourced ADC and cell area" \
     python3 hw_model.py --layers-csv bench_b128.csv --tile-m 128 \
       --adc-bits "$ADC_BITS" --power-csv "$POWER_CSV" \
@@ -307,8 +293,7 @@ stage_b7() {
       --set CELL_AREA_F2="${NS_CELL_F2:-40}" \
       --report hw_adc_neurosim.json
 
-  # A published, silicon-measured 65 nm SAR ADC. Substitute the FoM and area
-  # from whichever paper gets cited, then cite it in the table caption.
+  # A published, silicon-measured 65 nm SAR ADC.
   run b7_published "published 65nm SAR ADC" \
     python3 hw_model.py --layers-csv bench_b128.csv --tile-m 128 \
       --adc-bits "$ADC_BITS" --power-csv "$POWER_CSV" \

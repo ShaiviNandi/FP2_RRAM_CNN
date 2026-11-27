@@ -1,44 +1,14 @@
 #!/usr/bin/env python3
-"""
-neurosim_compare.py
+"""neurosim_compare.py
 Runs NeuroSim twice on the same network -- once with SRAM cells, once with the
 ReRAM device -- and tabulates area, energy, latency and efficiency from a single
 tool.
-
-Why run the baseline inside neurosim:
-The SRAM comparison in codesign_sweep.py is analytical: it multiplies a 6T
-bitcell area by a bit count and prices a fetch. That is defensible for "how
-much area do the weights occupy" and indefensible as an accelerator comparison,
-because it counts no sense amplifiers, decoders, buffers or interconnect on the
-SRAM side.
-
-NeuroSim models both cell types with the same peripheral circuitry, the same
-floorplanner and the same energy accounting. Running it twice removes the
-methodology difference and leaves only the device difference, which is the
-comparison the paper actually wants to make.
-
-It also produces the numbers that are otherwise assumed:
-transistor-level ADC area, buffer and interconnect energy, and chip-level
-latency.
-
-How the cell type is switched:
-NeuroSim selects the cell in C++, not from the Python wrapper: Param.cpp
-carries `memcelltype` with 1 = SRAM, 2 = analog eNVM (the case here), 3 = digital
-eNVM. Switching therefore means editing Param.cpp and rebuilding, which this
-script does with a backup and an automatic restore, so an interrupted run
-cannot leave the tree in the SRAM configuration.
-
-What to do with the result:
-Report NeuroSim SRAM and NeuroSim ReRAM side by side as the like-for-like
-comparison, and keeps the tile-level model as the third column with its
-scope stated. Three columns from two tools is more honest than one number.
 
 Usage:
     python3 neurosim_compare.py --dry-run          # show what would run
     python3 neurosim_compare.py --out-csv neurosim_compare.csv
 
-    NEUROSIM_DIR=~/DNN_NeuroSim_V1.4 python3 neurosim_compare.py
-"""
+    NEUROSIM_DIR=~/DNN_NeuroSim_V1.4 python3 neurosim_compare.py"""
 import argparse
 import csv
 import os
@@ -49,15 +19,13 @@ import sys
 
 CELL_TYPES = {"sram": 1, "rram": 2}
 
-# NeuroSim sizes the 1T1R select transistor to carry the current the LRS
-# demands, then checks it against the cell width assigned in the layout. A low
-# LRS resistance needs a wide transistor: at R_ON = 542.8 ohm NeuroSim asks for
-# 127.28F against a default assignment of 12F and refuses to continue.
+# NeuroSim sizes the 1T1R select transistor for the LRS current, then checks it
+# against the cell width assigned in the layout. A low LRS resistance needs a
+# wide transistor: at R_ON = 542.8 ohm it requires 127.28F against a default
+# assignment of 12F and aborts.
 #
-# That is not a tool bug. It is the device saying an aggressive LRS costs cell
-# area, which the CELL_AREA_F2 = 40 assumption in hw_model.py does not capture.
-# Raising the assigned width lets the run finish AND reports the honest cell
-# size, which is the number the paper needs.
+# Raising the assigned width lets the run complete and reports the resulting
+# cell size.
 WIDTH_PARAM = "widthInFeatureSize1T1R"
 
 # Parsed out of NeuroSim's summary block. Keys are what the paper needs.
@@ -102,13 +70,7 @@ def find_neurosim():
 
 
 def set_param(param_cpp, name, value):
-    """Rewrite a single named assignment in Param.cpp and verify the result.
-
-    Matched up to the semicolon rather than to digits, so trailing arithmetic
-    such as `= 6e3*17;` is replaced rather than left in place. A digits-only
-    pattern is how an earlier device conversion in this project ended up ten
-    times wrong.
-    """
+    """Rewrite a single named assignment in Param.cpp and verify the result."""
     src = open(param_cpp).read()
     m = re.search(rf"({re.escape(name)}\s*=\s*)([^;]+)(;)", src)
     if not m:
@@ -122,12 +84,7 @@ def set_param(param_cpp, name, value):
 
 
 def set_cell_type(param_cpp, value, dry=False):
-    """Rewrite memcelltype in Param.cpp, returning the previous value.
-
-    The assignment is matched up to the semicolon rather than to digits alone.
-    A digits-only pattern silently leaves trailing arithmetic in place, which is
-    how an earlier device conversion in this project ended up ten times wrong.
-    """
+    """Rewrite memcelltype in Param.cpp, returning the previous value."""
     src = open(param_cpp).read()
     m = re.search(r"(memcelltype\s*=\s*)([^;]+)(;)", src)
     if not m:
@@ -203,11 +160,8 @@ def run_one(ns, cell, args):
                "--mode", "WAGE", "--cellBit", str(args.cell_bit),
                "--subArray", str(args.subarray),
                "--ADCprecision", str(args.adc_bits)]
-        # parallelRead is the number of rows sensed simultaneously and cannot
-        # exceed the subarray height. NeuroSim's default is 128; leaving it
-        # there while shrinking --subArray asks for more rows than exist and
-        # every latency and energy figure comes back -nan, with the summary
-        # section never written. Tied to the subarray unless overridden.
+        # parallelRead is the number of rows sensed at once and cannot exceed
+        # the subarray height.
         pr = args.parallel_read or args.subarray
         if pr > args.subarray:
             print(f"  [warn] parallelRead {pr} exceeds subArray "
@@ -314,10 +268,10 @@ def report(rows):
         cmp("throughput FPS", "fps", True)
 
         print()
-        print("Both columns come from one tool, one floorplanner and one energy")
-        print("model, so the difference is the device rather than the")
-        print("methodology. That is what the analytical SRAM baseline could not")
-        print("claim -- and it cuts both ways.")
+        print("Both columns come from one tool, one floorplanner and one")
+        print("energy model, so the difference between them is the device and")
+        print("not the methodology. The analytical SRAM baseline cannot")
+        print("isolate the two.")
 
         w = m_.get("req_tx_width_f")
         print()

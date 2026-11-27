@@ -1,0 +1,57 @@
+  NOTE: ngspice_full_sweep defaults to --tile-m 32. If that CSV was produced at a different tile height than the --tile-m 256 requested here, the array term is off by the cell-count ratio (8x). Re-run the sweep with --tile-m 256 to remove the caveat.
+Loaded ngspice-measured array power for 19 layers.
+
+============================================================================================
+FP2-E1M0 2T2R ReRAM ACCELERATOR -- AREA / POWER / DELAY
+tile 256x16   node 65 nm   ADC 6 bit   Rsense 20 ohm   Vread 0.10 V
+============================================================================================
+
+Layer                     tiles   util%  t_tile(ns)     E(nJ)    fJ/MAC   ADC%E  P_arr(uW)  src
+--------------------------------------------------------------------------------------------
+layer1.0.conv1               12    20.7       12.02    694.54      13.8    72.5     163.26  SIM
+layer1.0.conv2               12    23.2       12.01    693.50      13.8    72.6     156.20  SIM
+layer1.1.conv1               12    22.1       12.02    737.65      14.7    68.2     455.26  SIM
+layer1.1.conv2               12    24.2       12.01    685.69      13.6    73.4     103.35  SIM
+layer2.0.conv1               24    26.1       12.01    366.65      14.6    68.6     425.86  SIM
+layer2.0.conv2               40    28.1       12.01    572.96      13.7    73.2     115.93  SIM
+layer2.0.downsample.0         8    32.8       12.01    119.08      14.2    70.4     298.42  SIM
+layer2.1.conv1               40    29.6       12.01    597.12      14.2    70.2     312.35  SIM
+layer2.1.conv2               40    30.4       12.01    566.53      13.5    74.0      63.70  SIM
+layer3.0.conv1               80    26.2       12.01    305.12      14.5    68.7     418.96  SIM
+layer3.0.conv2              144    24.0       12.01    511.35      13.5    73.8      76.95  SIM
+layer3.0.downsample.0        16    29.5       12.01     60.39      14.4    69.4     367.72  SIM
+layer3.1.conv1              144    24.9       12.01    516.26      13.7    73.1     121.32  SIM
+layer3.1.conv2              144    28.4       12.01    506.94      13.4    74.5      37.14  SIM
+layer4.0.conv1              288    26.0       12.01    265.54      14.1    71.1     255.22  SIM
+layer4.0.conv2              576    23.8       12.01    515.34      13.7    73.3     113.01  SIM
+layer4.0.downsample.0        32    31.1       12.01     29.93      14.3    70.1     324.30  SIM
+layer4.1.conv1              576    24.0       12.01    535.44      14.2    70.5     294.54  SIM
+layer4.1.conv2              576    28.0       12.01    511.62      13.6    73.8      79.41  SIM
+--------------------------------------------------------------------------------------------
+
+DELAY   [MODEL]
+  bitline R_eff 5.69 ohm   C_bl 51.20 fF   tau 3.57 ps
+  settling 0.015 ns (0.1% of tile time)   ADC 12.000 ns
+  tile read 12.015 ns  ->  0.682 TOPS per tile
+  whole-network latency per image (K-tiles parallel; M-tiles and output positions serial): 243.76 us
+
+AREA    [MODEL on ASSUM]   input drive: 4-bit DAC
+  per tile: array 1938 um2 (5.2%)   ADC 20000 um2 (53.4%)   drivers 12288 um2 (32.8%)   psum 3200 um2   shift-add 0 um2
+  2 ADC per column (gain calibration possible)
+  8192 ReRAM cells/tile, 4.0 ADC/tile (mux 8:1)
+  2776 tiles, all weights resident (fully weight-stationary) -> 103.895 mm2
+  A 104 mm2 die is not manufacturable at sane cost. Re-run with --physical-tiles to time-multiplex, or raise --tile-m.
+
+ENERGY  [SIM array + MODEL periphery]
+  source: 19/19 layers with ngspice-measured array power
+  total 8791.6 nJ for 553,648,128 MACs per image = 0.0159 pJ/MAC
+  ADC is 71.7% of energy on average
+
+REPROGRAMMING: none -- all weights resident, written once at deployment.
+
+EFFICIENCY
+  4.54 TOPS   125.9 TOPS/W   0.04 TOPS/mm2
+============================================================================================
+[SIM] measured by ngspice. [MODEL] closed form. [ASSUM] literature-typical placeholder -- replace with PDK data before publishing. Area and delay rest on [ASSUM]; the array power term does not.
+
+Wrote results/json/hw_b256.json

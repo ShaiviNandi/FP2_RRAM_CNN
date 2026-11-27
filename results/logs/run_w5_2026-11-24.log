@@ -1,0 +1,489 @@
+evaluation: --act-bits 4 --act-clip 99.99 --alpha-bits 4
+
+=== train B=32 seed 0  03:13
+  [fp32 pretrain] epoch 10/30 loss=0.4051 train=86.00% test=84.83%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0670 train=97.71% test=90.04% util=42.1% resid=50.0% lr=0.00976
+  [qat] epoch 2/10 loss=0.0616 train=97.92% test=90.94% util=42.1% resid=50.1% lr=0.00905
+  [qat] epoch 3/10 loss=0.0550 train=98.16% test=91.47% util=42.1% resid=50.2% lr=0.00794
+  [qat] epoch 4/10 loss=0.0457 train=98.58% test=91.86% util=42.0% resid=50.2% lr=0.00655
+  [qat] epoch 5/10 loss=0.0370 train=98.84% test=92.03% util=42.0% resid=50.2% lr=0.00500
+  [qat] epoch 6/10 loss=0.0318 train=99.11% test=92.17% util=42.0% resid=50.2% lr=0.00345
+  [qat] epoch 7/10 loss=0.0249 train=99.30% test=92.44% util=42.0% resid=50.2% lr=0.00206
+  [qat] epoch 8/10 loss=0.0207 train=99.49% test=92.51% util=42.0% resid=50.2% lr=0.00095
+  [qat] epoch 9/10 loss=0.0183 train=99.58% test=92.72% util=42.0% resid=50.2% lr=0.00024
+  [qat] epoch 10/10 loss=0.0176 train=99.60% test=92.68% util=42.0% resid=50.2% lr=0.00000
+FP32 baseline                          92.69         --         --      --
+FP2 QAT (10 epochs)                    92.68      -0.01       42.0    50.2
+Saved FP32 master weights -> python/qat_b32_s0.pth
+Saved run metadata       -> python/qat_b32_s0_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b32_s0.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=64 seed 0  03:30
+  [fp32 pretrain] epoch 10/30 loss=0.4080 train=85.87% test=82.61%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0782 train=97.36% test=90.55% util=36.7% resid=55.6% lr=0.00976
+  [qat] epoch 2/10 loss=0.0710 train=97.56% test=90.65% util=36.9% resid=55.7% lr=0.00905
+  [qat] epoch 3/10 loss=0.0610 train=97.89% test=91.35% util=36.9% resid=55.8% lr=0.00794
+  [qat] epoch 4/10 loss=0.0504 train=98.36% test=91.78% util=37.0% resid=55.8% lr=0.00655
+  [qat] epoch 5/10 loss=0.0408 train=98.70% test=92.27% util=37.0% resid=55.8% lr=0.00500
+  [qat] epoch 6/10 loss=0.0346 train=98.96% test=92.25% util=37.1% resid=55.8% lr=0.00345
+  [qat] epoch 7/10 loss=0.0266 train=99.27% test=92.58% util=37.1% resid=55.8% lr=0.00206
+  [qat] epoch 8/10 loss=0.0238 train=99.38% test=92.64% util=37.1% resid=55.8% lr=0.00095
+  [qat] epoch 9/10 loss=0.0209 train=99.47% test=92.75% util=37.1% resid=55.8% lr=0.00024
+  [qat] epoch 10/10 loss=0.0185 train=99.60% test=92.75% util=37.1% resid=55.8% lr=0.00000
+FP32 baseline                          92.89         --         --      --
+FP2 QAT (10 epochs)                    92.75      -0.14       37.1    55.8
+Saved FP32 master weights -> python/qat_b64_s0.pth
+Saved run metadata       -> python/qat_b64_s0_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b64_s0.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=128 seed 0  03:46
+  [fp32 pretrain] epoch 10/30 loss=0.4533 train=84.12% test=79.81%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.1134 train=96.05% test=89.57% util=30.2% resid=61.1% lr=0.00976
+  [qat] epoch 2/10 loss=0.0961 train=96.59% test=91.10% util=30.3% resid=61.2% lr=0.00905
+  [qat] epoch 3/10 loss=0.0845 train=97.12% test=89.91% util=30.4% resid=61.4% lr=0.00794
+  [qat] epoch 4/10 loss=0.0758 train=97.39% test=91.21% util=30.5% resid=61.4% lr=0.00655
+  [qat] epoch 5/10 loss=0.0617 train=97.99% test=91.76% util=30.6% resid=61.4% lr=0.00500
+  [qat] epoch 6/10 loss=0.0495 train=98.44% test=91.50% util=30.6% resid=61.5% lr=0.00345
+  [qat] epoch 7/10 loss=0.0406 train=98.86% test=92.33% util=30.7% resid=61.5% lr=0.00206
+  [qat] epoch 8/10 loss=0.0337 train=99.05% test=92.24% util=30.7% resid=61.5% lr=0.00095
+  [qat] epoch 9/10 loss=0.0303 train=99.17% test=92.47% util=30.7% resid=61.5% lr=0.00024
+  [qat] epoch 10/10 loss=0.0271 train=99.33% test=92.48% util=30.7% resid=61.5% lr=0.00000
+FP32 baseline                          92.39         --         --      --
+FP2 QAT (10 epochs)                    92.48      +0.09       30.7    61.5
+Saved FP32 master weights -> python/qat_b128_s0.pth
+Saved run metadata       -> python/qat_b128_s0_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b128_s0.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=256 seed 0  04:03
+  [fp32 pretrain] epoch 10/30 loss=0.4184 train=85.47% test=83.89%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.1153 train=95.91% test=90.53% util=25.1% resid=65.7% lr=0.00976
+  [qat] epoch 2/10 loss=0.0930 train=96.84% test=91.02% util=25.2% resid=65.8% lr=0.00905
+  [qat] epoch 3/10 loss=0.0806 train=97.24% test=90.73% util=25.4% resid=65.9% lr=0.00794
+  [qat] epoch 4/10 loss=0.0678 train=97.72% test=91.36% util=25.5% resid=65.9% lr=0.00655
+  [qat] epoch 5/10 loss=0.0558 train=98.13% test=91.81% util=25.6% resid=66.0% lr=0.00500
+  [qat] epoch 6/10 loss=0.0466 train=98.54% test=92.03% util=25.6% resid=66.1% lr=0.00345
+  [qat] epoch 7/10 loss=0.0379 train=98.89% test=92.19% util=25.6% resid=66.1% lr=0.00206
+  [qat] epoch 8/10 loss=0.0324 train=99.09% test=92.17% util=25.7% resid=66.1% lr=0.00095
+  [qat] epoch 9/10 loss=0.0271 train=99.30% test=92.38% util=25.7% resid=66.1% lr=0.00024
+  [qat] epoch 10/10 loss=0.0249 train=99.40% test=92.41% util=25.7% resid=66.1% lr=0.00000
+FP32 baseline                          92.46         --         --      --
+FP2 QAT (10 epochs)                    92.41      -0.05       25.7    66.1
+Saved FP32 master weights -> python/qat_b256_s0.pth
+Saved run metadata       -> python/qat_b256_s0_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b256_s0.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== evaluate seed 0 on the locked design  04:20
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32_s0.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.34%  (42s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  82.56%  (91s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.89%  (99s)
+  raw analog cost                       :  -9.78 pts
+  after gain calibration                :  -0.45 pts (recovered +9.33)
+
+--- python/qat_b64_s0.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.57%  (30s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  56.72%  (54s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.46%  (60s)
+  raw analog cost                       : -35.85 pts
+  after gain calibration                :  -0.11 pts (recovered +35.74)
+
+--- python/qat_b128_s0.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.24%  (26s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  25.97%  (39s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.96%  (42s)
+  raw analog cost                       : -66.27 pts
+  after gain calibration                :  -0.28 pts (recovered +65.99)
+
+--- python/qat_b256_s0.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  91.88%  (25s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.36%  (32s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.60%  (33s)
+  raw analog cost                       : -81.52 pts
+  after gain calibration                :  -0.28 pts (recovered +81.24)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.34       82.56   -9.78       91.89   -0.45      +9.33
+   64        92.57       56.72  -35.85       92.46   -0.11     +35.74
+  128        92.24       25.97  -66.27       91.96   -0.28     +65.99
+  256        91.88       10.36  -81.52       91.60   -0.28     +81.24
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (82.56%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=64 (92.46%), and the cost varies
+by 0.34 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/w5_eval_s0.csv
+
+=== train B=32 seed 1  04:39
+  [fp32 pretrain] epoch 10/30 loss=0.3954 train=86.24% test=82.47%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0624 train=97.97% test=90.73% util=42.3% resid=49.7% lr=0.00976
+  [qat] epoch 2/10 loss=0.0591 train=98.00% test=91.55% util=42.3% resid=49.8% lr=0.00905
+  [qat] epoch 3/10 loss=0.0498 train=98.35% test=91.47% util=42.2% resid=49.9% lr=0.00794
+  [qat] epoch 4/10 loss=0.0406 train=98.75% test=91.82% util=42.2% resid=49.9% lr=0.00655
+  [qat] epoch 5/10 loss=0.0346 train=98.93% test=92.10% util=42.2% resid=49.9% lr=0.00500
+  [qat] epoch 6/10 loss=0.0273 train=99.18% test=92.36% util=42.2% resid=50.0% lr=0.00345
+  [qat] epoch 7/10 loss=0.0209 train=99.44% test=92.50% util=42.2% resid=50.0% lr=0.00206
+  [qat] epoch 8/10 loss=0.0178 train=99.58% test=92.85% util=42.2% resid=50.0% lr=0.00095
+  [qat] epoch 9/10 loss=0.0166 train=99.62% test=92.68% util=42.2% resid=50.0% lr=0.00024
+  [qat] epoch 10/10 loss=0.0153 train=99.68% test=92.71% util=42.2% resid=50.0% lr=0.00000
+FP32 baseline                          93.06         --         --      --
+FP2 QAT (10 epochs)                    92.71      -0.35       42.2    50.0
+Saved FP32 master weights -> python/qat_b32_s1.pth
+Saved run metadata       -> python/qat_b32_s1_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b32_s1.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=64 seed 1  04:58
+  [fp32 pretrain] epoch 10/30 loss=0.3918 train=86.51% test=84.20%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0760 train=97.35% test=90.60% util=37.0% resid=55.4% lr=0.00976
+  [qat] epoch 2/10 loss=0.0689 train=97.65% test=91.08% util=37.1% resid=55.5% lr=0.00905
+  [qat] epoch 3/10 loss=0.0562 train=98.16% test=91.16% util=37.1% resid=55.6% lr=0.00794
+  [qat] epoch 4/10 loss=0.0496 train=98.33% test=91.80% util=37.2% resid=55.6% lr=0.00655
+  [qat] epoch 5/10 loss=0.0383 train=98.88% test=91.93% util=37.2% resid=55.6% lr=0.00500
+  [qat] epoch 6/10 loss=0.0319 train=99.08% test=92.00% util=37.3% resid=55.6% lr=0.00345
+  [qat] epoch 7/10 loss=0.0256 train=99.31% test=92.23% util=37.3% resid=55.6% lr=0.00206
+  [qat] epoch 8/10 loss=0.0207 train=99.47% test=92.36% util=37.3% resid=55.6% lr=0.00095
+  [qat] epoch 9/10 loss=0.0184 train=99.58% test=92.46% util=37.3% resid=55.6% lr=0.00024
+  [qat] epoch 10/10 loss=0.0169 train=99.63% test=92.48% util=37.3% resid=55.6% lr=0.00000
+FP32 baseline                          92.59         --         --      --
+FP2 QAT (10 epochs)                    92.48      -0.11       37.3    55.6
+Saved FP32 master weights -> python/qat_b64_s1.pth
+Saved run metadata       -> python/qat_b64_s1_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b64_s1.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=128 seed 1  05:14
+  [fp32 pretrain] epoch 10/30 loss=0.4062 train=86.12% test=81.25%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0927 train=96.74% test=90.07% util=31.3% resid=60.7% lr=0.00976
+  [qat] epoch 2/10 loss=0.0825 train=97.10% test=90.94% util=31.5% resid=60.8% lr=0.00905
+  [qat] epoch 3/10 loss=0.0681 train=97.67% test=91.42% util=31.7% resid=60.8% lr=0.00794
+  [qat] epoch 4/10 loss=0.0603 train=98.04% test=91.51% util=31.8% resid=60.9% lr=0.00655
+  [qat] epoch 5/10 loss=0.0469 train=98.47% test=91.76% util=31.9% resid=60.9% lr=0.00500
+  [qat] epoch 6/10 loss=0.0375 train=98.85% test=92.08% util=32.0% resid=60.9% lr=0.00345
+  [qat] epoch 7/10 loss=0.0303 train=99.14% test=92.50% util=32.0% resid=60.9% lr=0.00206
+  [qat] epoch 8/10 loss=0.0242 train=99.35% test=92.45% util=32.1% resid=60.9% lr=0.00095
+  [qat] epoch 9/10 loss=0.0227 train=99.39% test=92.61% util=32.1% resid=60.9% lr=0.00024
+  [qat] epoch 10/10 loss=0.0214 train=99.49% test=92.71% util=32.1% resid=60.9% lr=0.00000
+FP32 baseline                          92.70         --         --      --
+FP2 QAT (10 epochs)                    92.71      +0.01       32.1    60.9
+Saved FP32 master weights -> python/qat_b128_s1.pth
+Saved run metadata       -> python/qat_b128_s1_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b128_s1.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=256 seed 1  05:31
+  [fp32 pretrain] epoch 10/30 loss=0.3973 train=86.17% test=82.16%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.1031 train=96.39% test=90.39% util=25.7% resid=65.3% lr=0.00976
+  [qat] epoch 2/10 loss=0.0869 train=97.01% test=91.38% util=25.9% resid=65.5% lr=0.00905
+  [qat] epoch 3/10 loss=0.0744 train=97.53% test=91.51% util=26.0% resid=65.6% lr=0.00794
+  [qat] epoch 4/10 loss=0.0661 train=97.75% test=90.98% util=26.2% resid=65.6% lr=0.00655
+  [qat] epoch 5/10 loss=0.0524 train=98.25% test=91.43% util=26.3% resid=65.7% lr=0.00500
+  [qat] epoch 6/10 loss=0.0433 train=98.66% test=92.07% util=26.4% resid=65.6% lr=0.00345
+  [qat] epoch 7/10 loss=0.0326 train=99.07% test=92.33% util=26.4% resid=65.6% lr=0.00206
+  [qat] epoch 8/10 loss=0.0272 train=99.28% test=92.44% util=26.4% resid=65.7% lr=0.00095
+  [qat] epoch 9/10 loss=0.0233 train=99.44% test=92.42% util=26.5% resid=65.6% lr=0.00024
+  [qat] epoch 10/10 loss=0.0223 train=99.46% test=92.48% util=26.5% resid=65.6% lr=0.00000
+FP32 baseline                          92.89         --         --      --
+FP2 QAT (10 epochs)                    92.48      -0.41       26.5    65.6
+Saved FP32 master weights -> python/qat_b256_s1.pth
+Saved run metadata       -> python/qat_b256_s1_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b256_s1.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== evaluate seed 1 on the locked design  05:48
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32_s1.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.30%  (33s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.74%  (70s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.11%  (76s)
+  raw analog cost                       : -10.56 pts
+  after gain calibration                :  -0.19 pts (recovered +10.37)
+
+--- python/qat_b64_s1.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.30%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  56.73%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.06%  (45s)
+  raw analog cost                       : -35.57 pts
+  after gain calibration                :  -0.24 pts (recovered +35.33)
+
+--- python/qat_b128_s1.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.26%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  21.58%  (30s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.15%  (32s)
+  raw analog cost                       : -70.68 pts
+  after gain calibration                :  -0.11 pts (recovered +70.57)
+
+--- python/qat_b256_s1.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.23%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.06%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.00%  (26s)
+  raw analog cost                       : -82.17 pts
+  after gain calibration                :  -0.23 pts (recovered +81.94)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.30       81.74  -10.56       92.11   -0.19     +10.37
+   64        92.30       56.73  -35.57       92.06   -0.24     +35.33
+  128        92.26       21.58  -70.68       92.15   -0.11     +70.57
+  256        92.23       10.06  -82.17       92.00   -0.23     +81.94
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.74%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.15%), and the cost varies
+by 0.13 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/w5_eval_s1.csv
+
+=== train B=32 seed 2  06:03
+  [fp32 pretrain] epoch 10/30 loss=0.4134 train=85.69% test=80.62%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0596 train=98.00% test=90.77% util=41.8% resid=50.1% lr=0.00976
+  [qat] epoch 2/10 loss=0.0596 train=98.01% test=91.61% util=41.8% resid=50.1% lr=0.00905
+  [qat] epoch 3/10 loss=0.0507 train=98.40% test=91.38% util=41.8% resid=50.2% lr=0.00794
+  [qat] epoch 4/10 loss=0.0418 train=98.67% test=91.57% util=41.8% resid=50.2% lr=0.00655
+  [qat] epoch 5/10 loss=0.0352 train=98.92% test=92.35% util=41.8% resid=50.3% lr=0.00500
+  [qat] epoch 6/10 loss=0.0277 train=99.23% test=92.39% util=41.8% resid=50.3% lr=0.00345
+  [qat] epoch 7/10 loss=0.0230 train=99.43% test=92.50% util=41.8% resid=50.3% lr=0.00206
+  [qat] epoch 8/10 loss=0.0195 train=99.56% test=92.72% util=41.8% resid=50.3% lr=0.00095
+  [qat] epoch 9/10 loss=0.0171 train=99.65% test=92.71% util=41.8% resid=50.3% lr=0.00024
+  [qat] epoch 10/10 loss=0.0168 train=99.62% test=92.57% util=41.8% resid=50.3% lr=0.00000
+FP32 baseline                          92.91         --         --      --
+FP2 QAT (10 epochs)                    92.57      -0.34       41.8    50.3
+Saved FP32 master weights -> python/qat_b32_s2.pth
+Saved run metadata       -> python/qat_b32_s2_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b32_s2.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=64 seed 2  06:20
+  [fp32 pretrain] epoch 10/30 loss=0.4057 train=85.96% test=80.38%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0793 train=97.26% test=91.12% util=36.5% resid=55.6% lr=0.00976
+  [qat] epoch 2/10 loss=0.0705 train=97.59% test=91.54% util=36.6% resid=55.7% lr=0.00905
+  [qat] epoch 3/10 loss=0.0621 train=97.94% test=90.81% util=36.7% resid=55.8% lr=0.00794
+  [qat] epoch 4/10 loss=0.0518 train=98.28% test=91.63% util=36.7% resid=55.8% lr=0.00655
+  [qat] epoch 5/10 loss=0.0442 train=98.65% test=91.98% util=36.8% resid=55.9% lr=0.00500
+  [qat] epoch 6/10 loss=0.0360 train=98.94% test=92.52% util=36.8% resid=55.9% lr=0.00345
+  [qat] epoch 7/10 loss=0.0281 train=99.24% test=92.53% util=36.8% resid=55.9% lr=0.00206
+  [qat] epoch 8/10 loss=0.0235 train=99.40% test=92.57% util=36.8% resid=55.9% lr=0.00095
+  [qat] epoch 9/10 loss=0.0210 train=99.50% test=92.83% util=36.8% resid=55.9% lr=0.00024
+  [qat] epoch 10/10 loss=0.0188 train=99.58% test=92.89% util=36.8% resid=55.9% lr=0.00000
+FP32 baseline                          92.77         --         --      --
+FP2 QAT (10 epochs)                    92.89      +0.12       36.8    55.9
+Saved FP32 master weights -> python/qat_b64_s2.pth
+Saved run metadata       -> python/qat_b64_s2_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b64_s2.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=128 seed 2  06:36
+  [fp32 pretrain] epoch 10/30 loss=0.4216 train=85.50% test=83.24%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0964 train=96.74% test=90.24% util=30.4% resid=60.9% lr=0.00976
+  [qat] epoch 2/10 loss=0.0845 train=97.16% test=90.88% util=30.5% resid=61.0% lr=0.00905
+  [qat] epoch 3/10 loss=0.0757 train=97.37% test=91.09% util=30.7% resid=61.1% lr=0.00794
+  [qat] epoch 4/10 loss=0.0644 train=97.92% test=91.67% util=30.8% resid=61.1% lr=0.00655
+  [qat] epoch 5/10 loss=0.0512 train=98.40% test=92.16% util=30.8% resid=61.1% lr=0.00500
+  [qat] epoch 6/10 loss=0.0425 train=98.70% test=91.88% util=30.9% resid=61.2% lr=0.00345
+  [qat] epoch 7/10 loss=0.0322 train=99.13% test=92.26% util=30.9% resid=61.2% lr=0.00206
+  [qat] epoch 8/10 loss=0.0282 train=99.28% test=92.52% util=30.9% resid=61.2% lr=0.00095
+  [qat] epoch 9/10 loss=0.0246 train=99.36% test=92.53% util=30.9% resid=61.2% lr=0.00024
+  [qat] epoch 10/10 loss=0.0222 train=99.51% test=92.61% util=30.9% resid=61.2% lr=0.00000
+FP32 baseline                          92.67         --         --      --
+FP2 QAT (10 epochs)                    92.61      -0.06       30.9    61.2
+Saved FP32 master weights -> python/qat_b128_s2.pth
+Saved run metadata       -> python/qat_b128_s2_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b128_s2.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== train B=256 seed 2  06:53
+  [fp32 pretrain] epoch 10/30 loss=0.4092 train=85.77% test=82.67%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.1097 train=96.15% test=90.71% util=25.2% resid=65.6% lr=0.00976
+  [qat] epoch 2/10 loss=0.0935 train=96.75% test=90.90% util=25.4% resid=65.8% lr=0.00905
+  [qat] epoch 3/10 loss=0.0807 train=97.32% test=90.91% util=25.4% resid=65.9% lr=0.00794
+  [qat] epoch 4/10 loss=0.0682 train=97.72% test=91.42% util=25.6% resid=66.0% lr=0.00655
+  [qat] epoch 5/10 loss=0.0549 train=98.21% test=91.77% util=25.6% resid=66.0% lr=0.00500
+  [qat] epoch 6/10 loss=0.0447 train=98.65% test=92.07% util=25.7% resid=66.1% lr=0.00345
+  [qat] epoch 7/10 loss=0.0353 train=99.00% test=92.24% util=25.7% resid=66.1% lr=0.00206
+  [qat] epoch 8/10 loss=0.0285 train=99.23% test=92.59% util=25.7% resid=66.2% lr=0.00095
+  [qat] epoch 9/10 loss=0.0249 train=99.38% test=92.56% util=25.7% resid=66.2% lr=0.00024
+  [qat] epoch 10/10 loss=0.0234 train=99.44% test=92.54% util=25.7% resid=66.2% lr=0.00000
+FP32 baseline                          92.85         --         --      --
+FP2 QAT (10 epochs)                    92.54      -0.31       25.7    66.2
+Saved FP32 master weights -> python/qat_b256_s2.pth
+Saved run metadata       -> python/qat_b256_s2_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b256_s2.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.
+
+=== evaluate seed 2 on the locked design  07:11
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32_s2.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.42%  (42s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  83.88%  (92s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.42%  (76s)
+  raw analog cost                       :  -8.54 pts
+  after gain calibration                :  +0.00 pts (recovered +8.54)
+
+--- python/qat_b64_s2.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.34%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  57.38%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.20%  (45s)
+  raw analog cost                       : -34.96 pts
+  after gain calibration                :  -0.14 pts (recovered +34.82)
+
+--- python/qat_b128_s2.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.14%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  25.15%  (31s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.78%  (32s)
+  raw analog cost                       : -66.99 pts
+  after gain calibration                :  -0.36 pts (recovered +66.63)
+
+--- python/qat_b256_s2.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  91.98%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  14.97%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.97%  (26s)
+  raw analog cost                       : -77.01 pts
+  after gain calibration                :  -0.01 pts (recovered +77.00)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.42       83.88   -8.54       92.42   +0.00      +8.54
+   64        92.34       57.38  -34.96       92.20   -0.14     +34.82
+  128        92.14       25.15  -66.99       91.78   -0.36     +66.63
+  256        91.98       14.97  -77.01       91.97   -0.01     +77.00
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (83.88%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=32 (92.42%), and the cost varies
+by 0.36 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/w5_eval_s2.csv
+
+W5: mean +/- std over 3 seeds (final-epoch checkpoints)
+   M            FP32    ceiling (act4)        calibrated               raw
+  32   92.89 +/- 0.19    92.35 +/- 0.06    92.14 +/- 0.27    82.73 +/- 1.08
+  64   92.75 +/- 0.15    92.40 +/- 0.15    92.24 +/- 0.20    56.94 +/- 0.38
+ 128   92.59 +/- 0.17    92.21 +/- 0.06    91.96 +/- 0.19    24.23 +/- 2.33
+ 256   92.73 +/- 0.24    92.03 +/- 0.18    91.86 +/- 0.22    11.80 +/- 2.75
+DONE

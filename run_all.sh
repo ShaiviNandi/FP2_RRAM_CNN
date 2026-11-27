@@ -1,22 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
 # run_all.sh -- regenerate every result in the paper, one stage at a time.
-#
-# Pasting multi-line commands into a terminal is fragile: a dropped backslash
-# silently splits one command into several, and the first fragment often runs
-# happily with default arguments instead of the intended ones. That is how a
-# sweep ends up at 2000 images with an 8-bit ADC when the request was the full
-# test set at 5 bits. Running a file removes that failure mode entirely.
-#
 # USAGE
 #   bash run_all.sh                 # list stages, run nothing
 #   bash run_all.sh check           # self-tests only, ~1 min
 #   bash run_all.sh pareto          # corrected co-design sweep
 #   bash run_all.sh quick           # check + pareto + figures  (~5 min)
-#   bash run_all.sh overnight       # accuracy + variability + adc (hours)
 #   bash run_all.sh all             # everything, in dependency order
-#
-# Every stage logs to logs/<stage>.log and prints its own wall time.
 # =============================================================================
 set -uo pipefail
 
@@ -34,8 +24,7 @@ NEUROSIM=${NEUROSIM:-$HOME/DNN_NeuroSim_V1.4/Inference_pytorch}
 mkdir -p logs "$FIGDIR"
 
 # `sed -u` is GNU/BusyBox; BSD sed (macOS) spells it -l and older seds have
-# neither. Probe once rather than assume, because falling back silently to a
-# buffering sed is exactly the failure this is here to prevent.
+# neither.
 if echo x | sed -u 's/x/y/' >/dev/null 2>&1;   then SED_U="sed -u"
 elif echo x | sed -l 's/x/y/' >/dev/null 2>&1; then SED_U="sed -l"
 else SED_U="cat"; printf '!! sed has no unbuffered mode; output will appear in bursts\n"'; fi
@@ -50,7 +39,6 @@ say()  {
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*"; }
 die()  { printf '\033[1;31mXX %s\033[0m\n' "$*"; exit 1; }
 
-# Number of say() calls each stage makes, so the [n/N] counter is honest.
 stage_weight() {
   case $1 in
     ngspice) echo 2 ;;   # sweep + final hardware model
@@ -65,18 +53,8 @@ run() {                      # run <logname> <command...>
   printf '   $ %s\n' "$*"
   printf '   ---------------- live output (also -> logs/%s.log) ----------------\n' "$name"
 
-  # tee, not redirect: the previous version sent everything to a file, so a
-  # six-hour sweep looked like a hung terminal.
-  #
-  # Every element of this pipeline buffers by default when its output is not a
-  # terminal, and any one of them re-hides the progress:
-  #   * Python block-buffers to a pipe        -> PYTHONUNBUFFERED=1
   #   * GNU sed block-buffers to a pipe       -> sed -u   (measured: without
   #     it, five lines emitted over 6 s all appeared at once at the end)
-  # tee itself is unbuffered, so it needs nothing.
-  #
-  # PIPESTATUS[0] is the python exit code; $? would be tee's, which is
-  # essentially always 0 and would mask every failure.
   PYTHONUNBUFFERED=1 "$@" 2>&1 | $SED_U 's/^/   | /' | tee "logs/$name.log"
   local rc=${PIPESTATUS[0]}
 
@@ -101,9 +79,7 @@ need_file() {
 }
 
 # -----------------------------------------------------------------------------
-# Pull the current scripts out of the synced OneDrive folder. Kept as a stage
-# so "which version produced this result" has a single answer: whatever `sync`
-# last copied. SRC is overridable for anyone whose folder lives elsewhere.
+# Pull the current scripts out of the synced OneDrive folder.
 stage_sync() {
   say "Sync scripts from $SRC"
   [[ -d $SRC ]] || die "SRC not found: $SRC  (override with SRC=... bash run_all.sh sync)"
@@ -139,9 +115,6 @@ stage_check() {
 }
 
 # -----------------------------------------------------------------------------
-# Corrected co-design sweep. --power-csv and --adc-bits are the two flags whose
-# absence silently produced the pessimistic numbers in the first submission
-# draft, so they are wired in here rather than left to the caller.
 stage_pareto() {
   say "Co-design sweep, ADC ${ADC_BITS}b, measured array power"
   local extra=()
@@ -229,9 +202,7 @@ stage_cifar100() {
 # NeuroSim at this device's parameters. It ships with on/off ratio 10 against
 # 403 (218587.2 / 542.8), and that ratio governs how much a nominally-off cell
 # leaks into the bitline -- the single most likely source of disagreement
-# between the two models. The sed patterns are verified against the file before
-# rebuilding, because a silently-missed substitution would hand back the
-# default-parameter numbers with no indication anything went wrong.
+# between the two models.
 stage_neurosim() {
   local NS=${NEUROSIM:-$HOME/DNN_NeuroSim_V1.4/Inference_pytorch}
   [[ -d $NS/NeuroSIM ]] || die "NeuroSim not at $NS (override with NEUROSIM=...)"
@@ -254,10 +225,6 @@ stage_neurosim() {
 
   run neurosim_build make -C "$NS/NeuroSIM" -j"$(nproc)" || return 1
   # --onoffratio is a SEPARATE parameter from Param.cpp's resistanceOn/Off.
-  # The C++ side drives the circuit model; this Python flag drives the
-  # wrapper's own weight-mapping and noise model. Editing only Param.cpp
-  # leaves the run half-converted -- which is what happened first time, and
-  # why TOPS/W barely moved (29.3 -> 30.3) despite a 40x change in the ratio.
   local ONOFF
   ONOFF=$(python3 -c 'print(round(218587.2/542.8))')
   ( cd "$NS" && run neurosim_infer $PY inference.py --dataset cifar10 \

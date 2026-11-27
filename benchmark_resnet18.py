@@ -1,30 +1,7 @@
 #!/usr/bin/env python3
-"""
-benchmark_resnet18.py
+"""benchmark_resnet18.py
 Layer-by-layer benchmarking harness for the FP2-E1M0 / 2T2R ReRAM crossbar
 accelerator running ResNet-18 inference. Compares four fidelity levels:
-
-    1. FP32 baseline        -- exact float32 conv, as PyTorch computes it
-    2. FP2 digital           -- weights quantized to FP2-E1M0 {-1,-.5,0,.5,1},
-                                 dot product computed exactly in software
-                                 (isolates pure quantization error, zero
-                                 circuit non-idealities)
-    3. 2T2R analog crossbar  -- FP2 weights mapped onto TILE_M x TILE_K tiles
-                                 and run through the resistive-divider nodal
-                                 model in crossbar_array_test.py (this repo),
-                                 including shared-Rsense bitline loading
-                                 (isolates crossbar-induced error on top of
-                                 quantization error)
-    4. RTL simulation        -- optional: diffed against a psum dump produced
-                                 by an actual RTL testbench run, if provided
-
-For each Conv2d layer in the model, a calibration forward pass captures the
-input-activation statistics via forward hooks + `F.unfold` (im2col), so the
-crossbar error numbers reflect what that layer actually sees in inference.
-Pass --calib-dataset cifar10 (or imagefolder) to drive that pass with real
-IMAGES. The default, --calib-dataset random, drives it with Gaussian noise
-and is retained only to reproduce earlier runs; it warns, and its numbers
-should not be reported -- see build_calibration_batch() for why.
 
 Because exhaustively running every spatial output position of every layer
 through the resistive-divider model is unnecessary for a fidelity benchmark
@@ -48,8 +25,7 @@ Usage:
 
     # Include end-to-end Top-1 accuracy drop on a local image folder
     # (torchvision ImageFolder layout):
-    python3 benchmark_resnet18.py --checkpoint my_resnet18.pth         --eval-dir /path/to/val_subset --max-eval-images 200
-"""
+    python3 benchmark_resnet18.py --checkpoint my_resnet18.pth         --eval-dir /path/to/val_subset --max-eval-images 200"""
 import argparse
 import json
 import math
@@ -122,9 +98,7 @@ def build_model(args):
     num_classes = getattr(args, "num_classes", 1000)
     model = tv_models.resnet18(weights=None, num_classes=num_classes)  # no internet fetch
     if getattr(args, "cifar_arch", False):
-        # CIFAR ResNet-18 stem: 3x3 stride-1 conv, no maxpool. Must match the
-        # arch a qat_finetune_fp2.py checkpoint was trained with, or conv1/fc
-        # silently fail to load (strict=False), benchmarking random weights.
+        # CIFAR ResNet-18 stem: 3x3 stride-1 conv, no maxpool.
         model.conv1 = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1, bias=False)
         model.maxpool = nn.Identity()
     if args.checkpoint:
@@ -132,9 +106,7 @@ def build_model(args):
         state = state.get("state_dict", state) if isinstance(state, dict) else state
         # strict=False forgives MISSING and UNEXPECTED keys but still raises on
         # a SHAPE mismatch, which is the common case here: a CIFAR checkpoint's
-        # 10-way head against this model's default 1000-way one. Rather than
-        # let torch abort with a stack trace, drop the offending tensors and
-        # name the flag that fixes it.
+        # 10-way head against this model's default 1000-way one.
         own = model.state_dict()
         bad = {k: (tuple(v.shape), tuple(own[k].shape)) for k, v in state.items()
                if k in own and hasattr(v, "shape") and v.shape != own[k].shape}
@@ -190,19 +162,7 @@ IMAGENET_MEAN, IMAGENET_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 def build_calibration_batch(args, res):
     """Returns the [N,3,res,res] tensor used to drive the calibration forward
-    pass whose per-layer input activations get captured by the hooks.
-
-    THIS MATTERS MORE THAN IT LOOKS. Every SNR / relative-error number this
-    script reports is E[(W x - Wq x)^2] over the x captured here. Feed the
-    network Gaussian noise, which measures quantization error against
-    activations no real inference ever produces: after BN and ReLU, a noise
-    image gives feature maps with roughly symmetric, dense, low-kurtosis
-    channel statistics, whereas real images give sparse, heavy-tailed,
-    spatially-correlated ones with a large fraction of exact zeros post-ReLU.
-    Those are different distributions and they do not yield the same MAC
-    error. `--calib-dataset random` feeds Gaussian noise and is retained only
-    for reproducing older numbers; it emits a warning. Use `cifar10` for any
-    reported figure."""
+    pass whose per-layer input activations get captured by the hooks."""
     if args.calib_dataset == "random":
         print("WARNING: --calib-dataset random feeds the network Gaussian NOISE, not "
               "images. Every SNR/RelErr number below is then measured against "
@@ -360,19 +320,7 @@ def fp32_forward(W_MK, activations_MK):
 
 def quantize_shared_scale(scale, mode="e8m0", eps=1e-8):
     """Quantize the per-block shared scale to 8 bits, matching
-    qat_finetune_fp2.quantize_scale exactly.
-
-    The paper's scale is an "8-bit shared scale", not an FP32 one. Leaving it
-    in FP32 (mode="none") makes every metric here optimistic: an FP32 scale
-    sits exactly at the block max, whereas E8M0 rounds the exponent UP, so
-    w/scale is systematically SMALLER and more weights fall below the 0.25
-    threshold that separates the 0 level from the +-0.5 level. Concretely
-    that moves ResNet-18 cell utilization by ~14 points (56% -> 42%), which
-    is the difference between the number this benchmark used to report and
-    the number qat_finetune_fp2.py reports for the same weights. Both were
-    "right" for their own assumption; only e8m0 is right for the paper's
-    hardware. Default here is "e8m0" for that reason -- pass
-    --scale-mode none to reproduce the older, FP32-scale numbers."""
+    qat_finetune_fp2.quantize_scale exactly."""
     if mode == "none":
         return scale
     exp = np.clip(np.ceil(np.log2(np.maximum(scale, eps))), -128.0, 127.0)
@@ -386,20 +334,14 @@ def quantize_shared_scale(scale, mode="e8m0", eps=1e-8):
 
 
 def weight_scale_factor(W_MK, block_size=32, eps=1e-8, scale_mode="e8m0"):
-    """Per-BLOCK max-abs scale, matching the FP2 paper's actual block
-    granularity (Dang et al., "FP2: A 2-bit Floating-Point Format for
-    Edge-AI Inference and Fine-Tuning", TCAS-I 2026): "32 original
-    floating-point numbers are grouped into a block, with each block
-    sharing an 8-bit shared scale X." Blocks are 32 CONSECUTIVE elements
-    along the reduction (M / input-channel) axis, for a FIXED output
-    channel -- i.e. exactly the (m0:m1, k) slices this benchmark's crossbar
-    tiling already visits, since block_size defaults to the same 32 as
-    TILE_M. This is coarser-than-per-element but much finer than the
-    previous per-whole-channel scale (which could span thousands of
-    elements and get dominated by a single outlier weight). Returns an
-    array of shape [n_blocks, K] using the SAME block boundaries as
-    tile_ranges(M, block_size), so callers can index it directly against
-    the M-tiling loop in analog_2t2r_forward.
+    """Per-BLOCK max-abs scale, matching the FP2 paper's actual block granularity
+    (Dang et al., "FP2: A 2-bit Floating-Point Format for Edge-AI Inference and
+    Fine-Tuning", TCAS-I 2026): "32 original floating-point numbers are grouped
+    into a block, with each block sharing an 8-bit shared scale X." Blocks are
+    32 CONSECUTIVE elements along the reduction (M / input-channel) axis, for a
+    FIXED output channel -- i.e. exactly the (m0:m1, k) slices this benchmark's
+    crossbar tiling already visits, since block_size defaults to the same 32 as
+    TILE_M.
 
     NOTE ON PHYSICAL VALIDITY: block_size must equal (or be an exact
     divisor consistent with) the M-tiling step used when actually running
@@ -418,12 +360,8 @@ def weight_scale_factor(W_MK, block_size=32, eps=1e-8, scale_mode="e8m0"):
 
 
 def fp2_digital_forward(W_MK, activations_MK, scale, block_size=32):
-    """FP2-E1M0 quantized weights, exact (noiseless) dot product -- isolates
-    pure quantization error from crossbar circuit error. `scale` is the
-    per-block array [n_blocks, K] from weight_scale_factor(); each block's
-    contribution is quantized and rescaled independently, then summed --
-    NOT a single global rescale, since different blocks can have very
-    different scales (that's the whole point of block floating point)."""
+    """FP2-E1M0 quantized weights, exact (noiseless) dot product -- isolates pure
+    quantization error from crossbar circuit error."""
     M, K = W_MK.shape
     m_ranges = tile_ranges(M, block_size)
     Wq = np.zeros_like(W_MK)
@@ -435,16 +373,11 @@ def fp2_digital_forward(W_MK, activations_MK, scale, block_size=32):
 
 
 def analog_2t2r_forward(W_MK, activations_MK, tile_m, tile_k, r_sense, vread, scale, n_seeds_noise=1):
-    """Runs the FP2-quantized weight matrix through the actual resistive-
-    divider 2T2R golden model (cb.golden_array_matmul), tiled to (tile_m,
-    tile_k), with results recovered into the same units as the digital dot
-    product (matching crossbar_cli.py's recovery scaling) and summed across
-    M-tiles (spatial reduction) / concatenated across K-tiles (output
-    channel tiling). `scale` is the per-block array [n_blocks, K] from
-    weight_scale_factor() -- REQUIRES tile_m == the block_size used to
-    compute `scale`, since each M-tile here is treated as exactly one
-    quantization block (see weight_scale_factor's docstring). Returns
-    (result[K,num_positions], cell_utilization)."""
+    """Runs the FP2-quantized weight matrix through the actual resistive- divider
+    2T2R golden model (cb.golden_array_matmul), tiled to (tile_m, tile_k), with
+    results recovered into the same units as the digital dot product (matching
+    crossbar_cli.py's recovery scaling) and summed across M-tiles (spatial
+    reduction) / concatenated across K-tiles (output channel tiling)."""
     M, K = W_MK.shape
     num_pos = activations_MK.shape[1]
     g_lrs = 1.0 / cb.col.R_FOR_MAGNITUDE[1.0]
@@ -511,11 +444,6 @@ def parse_rtl_log(path):
     post-processing step (not included here -- RTL emits raw psum ints,
     a small converter script should scale them to float and dump this):
 
-        {
-          "layer1.0.conv1": [[v_k0_p0, v_k0_p1, ...], [v_k1_p0, ...], ...],
-          ...
-        }
-
     Shape per layer must match [K_sampled, num_positions] from that layer's
     analog benchmark run (same --max-positions and --seed must have been
     used when the RTL testbench was driven, so positions line up)."""
@@ -528,19 +456,10 @@ def parse_rtl_log(path):
 # Real ngspice spot-check validation
 # =============================================================================
 def validate_against_ngspice(layers, args, rng):
-    """Actually runs a handful of (layer, tile, position) samples through
-    real ngspice (via ngspice_bridge.spice_array_matmul) and diffs against
-    the fast nodal-analysis golden model (cb.golden_array_matmul) used for
-    the main per-layer sweep. This is a SPOT CHECK, not a replacement for
-    the main sweep -- each ngspice subprocess call costs ~10-50ms, so
-    running it for every tile/position across all layers would be far too
-    slow. What this validates: that golden_array_matmul's closed-form
-    nodal solve is actually solving the same resistor network ngspice
-    would solve for the same weights/activations -- i.e. that the fast
-    model used everywhere else in this benchmark is trustworthy. It does
-    NOT validate against the Stanford Verilog-A compact model's device
-    physics (transient switching, gap evolution, thermal effects) -- both
-    this and the nodal model use fixed two-state (HRS/LRS) resistances.
+    """Actually runs a handful of (layer, tile, position) samples through real
+    ngspice (via ngspice_bridge.spice_array_matmul) and diffs against the fast
+    nodal-analysis golden model (cb.golden_array_matmul) used for the main
+    per-layer sweep.
 
     Returns a list of per-sample dicts, and prints a summary table."""
     if not NGSPICE_BRIDGE_AVAILABLE:
@@ -626,11 +545,7 @@ def validate_against_ngspice(layers, args, rng):
 # Optional Top-1 accuracy-drop evaluation
 # =============================================================================
 def _load_imagenet_wnid_to_idx():
-    """WNID -> standard ImageNet-1000 class index. Hardcodes the 10
-    Imagenette WNIDs (sufficient for --eval-dir with the Imagenette
-    download) plus an optional full-1000 override via IMAGENET_WNID_JSON
-    env var (path to a {wnid: idx} JSON) when the full mapping is available and
-    want to eval against a bigger local ImageNet-format validation set."""
+    """WNID -> standard ImageNet-1000 class index."""
     import os
     full_map_path = os.environ.get("IMAGENET_WNID_JSON")
     if full_map_path and os.path.exists(full_map_path):
@@ -654,12 +569,8 @@ def _load_imagenet_wnid_to_idx():
 
 
 def evaluate_top1(model, args, quantize_weights_fn):
-    """Runs FP32 vs FP2-quantized-weight Top-1 accuracy on a local image
-    folder (torchvision ImageFolder layout). This does NOT run activations
-    through the analog crossbar model (that would be prohibitively slow
-    end-to-end); it measures the accuracy impact of weight quantization
-    alone, which is the dominant term validated per-layer above. Returns
-    (top1_fp32, top1_quant, drop_pct) or None if no --eval-dir given.
+    """Runs FP32 vs FP2-quantized-weight Top-1 accuracy on a local image folder
+    (torchvision ImageFolder layout).
 
     IMPORTANT: ImageFolder assigns class indices 0..N-1 alphabetically by
     subfolder name, which is almost never the same ordering the model's

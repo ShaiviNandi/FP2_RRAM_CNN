@@ -1,0 +1,46 @@
+=== hw_model self-test ===
+
+[1] Dimensional sanity of the area model
+    F=65.0 nm -> 1 cell = 0.1690 um2 (40 F^2)
+    32x16 tile: 1024 cells, array 242.3 um2, total 24978.3 um2
+    array area matches hand calculation: True
+
+[2] Delay: settling must scale with M, ADC term must not
+    M=  16  R_eff  16.02 ohm  C_bl   3.2 fF  settle 0.0003 ns  ADC 12.000 ns
+    M=  32  R_eff  13.36 ohm  C_bl   6.4 fF  settle 0.0006 ns  ADC 12.000 ns
+    M=  64  R_eff  10.03 ohm  C_bl  12.8 fF  settle 0.0014 ns  ADC 12.000 ns
+    M= 128  R_eff   6.69 ohm  C_bl  25.6 fF  settle 0.0041 ns  ADC 12.000 ns
+    settling grew with M: True
+    ADC time independent of M: True
+
+[3] Energy: ADC share must fall as M grows (fixed cost, more MACs)
+    M=  16     168.6 fJ/MAC   ADC  94.9% of energy      11.9 TOPS/W
+    M=  32      85.9 fJ/MAC   ADC  93.2% of energy      23.3 TOPS/W
+    M=  64      44.5 fJ/MAC   ADC  89.9% of energy      45.0 TOPS/W
+    M= 128      23.8 fJ/MAC   ADC  84.0% of energy      84.0 TOPS/W
+    M= 256      13.5 fJ/MAC   ADC  74.3% of energy     148.5 TOPS/W
+    monotonic decrease: True
+
+[4] Order-of-magnitude check against published analog CIM macros
+    this model: 23.3 TOPS/W at 6-bit ADC
+    published analog CIM macros mostly report 10-100 TOPS/W for low-bit
+    weights. In range: True
+    (In-range is a NECESSARY not sufficient check -- it catches unit errors,
+     it does not validate the ASSUM constants.)
+
+[5] Energy conservation: components must sum to the total
+    sum of parts 43.9600 pJ vs total 43.9600 pJ
+
+[6] Per-image totals scale with output positions; ratios stay sane
+    energy x1024: True   MACs x1024: True   pJ/MAC unchanged for one layer: True
+    stage lookup [1024, 256, 64, 16] (expect [1024, 256, 64, 16])
+
+[7] Readout modes: single halves ADC energy, doubles drive energy
+    ADC energy halves: True   drive energy doubles: True   area: True   per-bitline ref adds area (+328 um2/tile): True
+
+[8] Correction multiply and TIA alternative
+    8-bit alpha multiply 4.80 pJ/tile read (12.3% of tile energy): True; duty-cycled TIA 15.05 nJ < always-on 95.67 nJ: True
+
+============================================================
+SELF-TEST PASSED
+============================================================

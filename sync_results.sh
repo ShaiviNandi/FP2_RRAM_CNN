@@ -4,16 +4,9 @@
 # =============================================================================
 # Copy generated artefacts from the WSL working directory to the Windows-side
 # project folder, sorted by type.
-#
-# Code is NOT copied. It moves the other way: Windows folder -> WSL. Copying it
-# back risks overwriting an edit with a stale checkout.
-#
-# Destination layout, under FP2_RRAM_CNN/results/ :
-#     csv/        sweep outputs
 #     logs/       run logs, including raw NeuroSim output
 #     figures/    generated PDF and PNG
 #     json/       hardware model reports
-#
 # USAGE
 #     bash sync_results.sh            # copy
 #     bash sync_results.sh --dry-run  # list what would be copied

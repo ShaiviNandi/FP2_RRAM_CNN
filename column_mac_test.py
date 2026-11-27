@@ -1,53 +1,8 @@
 #!/usr/bin/env python3
-"""
-N-cell ReRAM crossbar COLUMN MAC validation.
-
-Unlike the earlier 2-cell calibration tests (each cell had its own private
-bitline+resistor, i.e. they never actually summed anything), this builds a
-real crossbar column: all N cells share ONE bitline node and ONE sense
-resistor, with each cell's other terminal driven independently. This is
-what makes KCL actually do the accumulate.
-
-WHY the GOLDEN MODEL ISN'T A NAIVE SUM: because all cells share one finite
-sense resistor (not an ideal virtual-ground TIA), the shared bitline node
-voltage depends on ALL cells simultaneously -- a coupled linear circuit,
-not N independent dividers. This script computes THREE numbers so the
-coupling error introduced by that finite resistor is visible, not hidden:
-  1. "target" MAC value: the pure Sum(weight_i * activation_i), scaled by
-     what current that should produce if the crossbar were ideal (ideal
-     virtual-ground readout, Rsense -> 0).
-  2. "circuit-exact" current: solved via real nodal analysis for this
-     circuit's actual finite Rsense -- this is the correct ground truth
-     for what ngspice should report, and will differ from (1) by an
-     amount that grows with Rsense and with how many/how conductive the
-     cells are (this IS a real, quantifiable non-ideality, related to but
-     not identical to classic multi-row/column sneak-path -- this is
-     single-column shared-sense-resistor loading).
-  3. ngspice's actual simulated result -- compared against (2), not (1),
-     since (2) is the correct target for this specific circuit topology.
-
-WEIGHT -> RESISTANCE MAPPING: recalibrated 2026-07 session, WITH the 1T1R
-select switch (Ron=1ohm) included in the calibration loop -- the original
-bare-resistor calibration (143ns/200ns) was confirmed invalid once the
-switch was added: the 143ns pulse over-RESET the cell to near-HRS instead
-of landing at the intended intermediate resistance (Ron=1ohm was enough to
-push this device's steep, exponentially voltage-sensitive switching past
-its threshold). Recalibrated via calibration_sweep_with_switch.py, which
-includes the same selmod Ron=1ohm switch used here:
-    weight magnitude 1.0 -> width=0ns    (R ~ 542.8 ohm, LRS default state, unchanged)
-    weight magnitude 0.5 -> width=161ns  (R ~ 1099.8 ohm, measured WITH switch)
-    weight magnitude 0.0 -> width=220ns  (R ~ 218587.2 ohm, saturated HRS, WITH switch --
-                                          numerically identical to the old bare-resistor
-                                          value since at full saturation the tiny read
-                                          current makes the extra 1ohm negligible; only
-                                          the WIDTH needed to reach it changed, not R)
-Sign is realized by flipping the COMPUTE-PHASE READ VOLTAGE polarity per
-weight (not stored in the device) -- consistent with the sign-realization
-decision flagged in the session summary document.
+"""N-cell ReRAM crossbar COLUMN MAC validation.
 
 Usage:
-    python3 column_mac_test.py --osdi rram_v_1_0_0.osdi         --weights 1.0 -1.0 0.5 -0.5 0.0 1.0 -0.5 0.5         --activations 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0
-"""
+    python3 column_mac_test.py --osdi rram_v_1_0_0.osdi         --weights 1.0 -1.0 0.5 -0.5 0.0 1.0 -0.5 0.5         --activations 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0"""
 import argparse
 import subprocess
 import sys
@@ -55,26 +10,20 @@ import os
 import tempfile
 import shutil
 
-# CRITICAL FIX (2026-07): the RRAM compact model (or its OSDI compilation)
-# has a pathological special case triggered when the driver voltage is held
-# at LITERALLY 0.0V for an extended (multi-timestep) DC-like hold -- not
-# present for a driver that merely touches 0V at a single instant during a
-# continuous ramp. Confirmed via a fully isolated single-cell, no-switch
-# test: a driver held at exact 0V before a RESET pulse causes the cell to
-# saturate to near-HRS regardless of pulse width/timing (matching the long-
-# standing "1T1R corrupts intermediate-state programming" symptom from
-# earlier sessions); the same pulse preceded by a driver held at any
-# nonzero voltage -- confirmed amplitude-independent from 1e-6V to 1e-3V --
-# avoids the pathology entirely and lands close to the calibrated target.
-# Fix: every idle "0V" hold in the driver PWL uses this tiny epsilon
-# instead of literal 0, which is physically/electrically inert (cell
-# current at this bias is negligible) but avoids the exact-zero special
-# case. NOTE: even with this fix, a real multi-ns pre-pulse dwell (as
-# happens for every row after the first in a real column) still measured
-# ~1945ohm instead of the near-zero-dwell calibration's 1099.8ohm for the
-# 0.5-magnitude target -- this may be a real dwell-dependent effect that
-# needs its own recalibration pass (calibrate WITH a representative dwell,
-# not just switch Ron), tracked separately from this fix.
+# The RRAM compact model (or its OSDI compilation) misbehaves when the driver
+# is held at exactly 0.0V across multiple timesteps. A driver that only touches
+# 0V instantaneously during a ramp is unaffected.
+#
+# Isolated single-cell test with no switch: a driver held at exact 0V before a
+# RESET pulse saturates the cell to near-HRS regardless of pulse width or
+# timing. The same pulse preceded by any nonzero hold -- amplitude-independent
+# from 1e-6V to 1e-3V -- lands close to the calibrated target.
+#
+# Every idle 0V hold in the driver PWL therefore uses this epsilon instead of
+# literal 0. Cell current at this bias is negligible.
+#
+# Possibly a real dwell-dependent effect; would need recalibration against a
+# representative dwell rather than switch Ron alone.
 DRIVER_IDLE_V = -1e-6
 
 # Calibrated width lookup, RECALIBRATED 2026-07 with the select switch
@@ -102,33 +51,9 @@ PROGRAM_VOLTAGE = -1.5  # V, confirmed working amplitude this session
 def build_column_netlist(osdi_path, weights, activations, r_program, r_sense,
                           vread_base, results_file, slot_duration=240.0, use_switch=True,
                           switch_settle_ns=0.04):
-    """IMPORTANT: rows are programmed SEQUENTIALLY, with a per-row SELECT
-    SWITCH (1T1R-style isolation) that is only closed during that row's own
-    program slot and during the final simultaneous read. Two prior versions
-    of this script were tried and found insufficient:
-      v1: simultaneous programming of all rows -- massive sneak-path
-          corruption (confirmed: the weight=0.0 cell showed current
-          comparable to weight=1.0 cells).
-      v2: sequential programming, but unselected rows only held at 0V (no
-          isolation) -- STILL insufficient. Confirmed this session: even
-          with correct sequencing, unselected LRS-state neighbor cells
-          remain electrically tied to the shared bitline, forming parallel
-          load paths that lower the effective series impedance seen by the
-          actively-programming cell (quantified: ~1.26x lower than the
-          isolated single-cell calibration assumed, for 7 LRS neighbors).
-          Because this model's switching kinetics are exponentially
-          sensitive to voltage (the sinh() drive term) and the calibrated
-          143ns pulse already sits right at a steep threshold (185ns->46.8k
-          ohm, 190ns->218.6k ohm per the calibration sweep), that small
-          impedance shift was enough to push intermediate-target cells into
-          full runaway saturation -- confirmed experimentally: ALL weight=
-          +/-0.5 cells collapsed to HRS-like current in the v2 run.
-    v3 (this version) adds an explicit per-row select switch (ngspice S
-    device) between each cell and the shared bitline, open (very high
-    impedance) except during that row's own program slot or the final read
-    -- this is what a real 1T1R array's access transistor does, and is the
-    standard reason ReRAM crossbars use 1T1R rather than bare 0T1R
-    crosspoints for exactly this failure mode."""
+    """IMPORTANT: rows are programmed SEQUENTIALLY, with a per-row SELECT SWITCH
+    (1T1R-style isolation) that is only closed during that row's own program
+    slot and during the final simultaneous read."""
     n = len(weights)
     lines = []
     lines.append(f"* {n}-cell ReRAM crossbar column: shared bitline, 1T1R-style select switches")
@@ -169,25 +94,6 @@ def build_column_netlist(osdi_path, weights, activations, r_program, r_sense,
         # Select-switch control PWL: HIGH only during this row's own program
         # slot, and HIGH again during the final read (all rows reconnect
         # for simultaneous parallel read); LOW (isolated) everywhere else.
-        #
-        # CRITICAL: the switch must never be electrically open at exactly
-        # t=0. Root-caused 2026-07: ngspice computes an initial transient
-        # operating-point solve at t=0 before any PWL source starts moving;
-        # if the switch is open at that instant, the RRAM device's internal
-        # state gets initialized from a near-floating DC condition instead
-        # of a normal closed-circuit one, and the compact model never
-        # recovers from that bad initial state for the rest of the run --
-        # no RESET pulse of any width/timing/voltage can move it, because
-        # it isn't starting from a physically normal state to begin with.
-        # This was confirmed by forcing Vsel to DC-closed and reproducing
-        # the exact golden-model current; it's very likely the real cause
-        # of the long-standing "1T1R select-switch corrupts intermediate-
-        # state programming" issue from earlier sessions, not switch Ron
-        # or pulse calibration. Fix: every row's switch starts CLOSED at
-        # t=0, and only opens (if isolation is needed) shortly afterward --
-        # at t=0.02ns, still well before the earliest possible pulse onset
-        # at t=0.05ns on any row, so isolation is still fully intact by the
-        # time any real programming voltage appears.
         sel_points = [(0, v_sel_on)]
         if slot_start > 0:
             sel_points.append((0.02, v_sel_off))
@@ -203,20 +109,12 @@ def build_column_netlist(osdi_path, weights, activations, r_program, r_sense,
             sel_points.append((total_program_time, v_sel_off))
             sel_points.append((total_program_time + 0.01, v_sel_on))
         else:
-            # This is the last row's program slot -- nothing left to
-            # isolate from, so just stay closed straight through to the
-            # read (no spurious open/close blip right at the boundary).
             sel_points.append((total_program_time, v_sel_on))
         sel_points.append((total_end, v_sel_on))
         sel_pwl = " ".join(f"{t}n {v}" for t, v in sel_points)
 
-        # Reset-pulse PWL that only fires while this row's own select switch
-        # is closed (during its own slot) -- riding on top of the driver.
-        # The switch closes at slot_start+0.01ns (see sel_points above); the
-        # stimulus then waits `switch_settle_ns` before the RESET pulse actually
-        # starts ramping, instead of the previous hardcoded 0.04ns gap, so
-        # this can be swept to test whether the switch's own Ron transition
-        # needs more time to fully settle before the pulse hits the cell.
+        # Reset-pulse PWL that only fires while this row's own select switch is
+        # closed (during its own slot) -- riding on top of the driver.
         pulse_start = slot_start + 0.01 + switch_settle_ns
         if width > 0.001:
             drv_points = [(0, DRIVER_IDLE_V)]
@@ -319,9 +217,7 @@ def golden_nodal_solve(weights, activations, r_sense, vread_base):
 
 def ideal_target_current(weights, activations, vread_base):
     """Ideal virtual-ground (Rsense->0) target: I = vread_base * G_LRS *
-    Sum(weight_i * activation_i). This is what a perfect TIA-based readout
-    would give -- the 'textbook' MAC result, uncorrupted by shared-resistor
-    loading."""
+    Sum(weight_i * activation_i)."""
     g_lrs = 1.0 / R_FOR_MAGNITUDE[1.0]
     weighted_sum = sum(w * a for w, a in zip(weights, activations))
     i_ideal = vread_base * g_lrs * weighted_sum
@@ -420,10 +316,8 @@ def main():
     v_bl_sim, currents_sim = row
     # NOTE: ngspice reports source current with the passive sign convention
     # (negative when the source is delivering power to the circuit) -- flip
-    # sign here to compare against the golden model's "physical current into
-    # the cell" convention. Same fix already applied in column_mac_kcl_only.py;
-    # this script was missing it, so the --no-switch run above
-    # showed ~200% "error" despite matching the golden model almost exactly.
+    # sign here to match the golden model's "physical current into the cell"
+    # convention, as column_mac_kcl_only.py already does.
     i_total_sim = -sum(currents_sim)
 
     print("NGSPICE SIMULATION RESULT (settled compute-phase values)")

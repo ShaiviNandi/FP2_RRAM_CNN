@@ -1,0 +1,63 @@
+  NOTE: ngspice_full_sweep defaults to --tile-m 32. If that CSV was produced at a different tile height than the --tile-m 128 requested here, the array term is off by the cell-count ratio (4x). Re-run the sweep with --tile-m 128 to remove the caveat.
+Loaded ngspice-measured array power for 19 layers.
+
+============================================================================================
+FP2-E1M0 2T2R ReRAM ACCELERATOR -- AREA / POWER / DELAY
+tile 128x16   node 65 nm   ADC 6 bit   Rsense 835 ohm   Vread 0.10 V
+============================================================================================
+
+Layer                     tiles   util%  t_tile(ns)     E(nJ)    fJ/MAC   ADC%E  P_arr(uW)  src
+--------------------------------------------------------------------------------------------
+layer1.0.conv1               20    24.9       12.06   1085.05      25.9    77.3       1.73  SIM
+layer1.0.conv2               20    27.4       12.06   1085.03      25.9    77.3       1.64  SIM
+layer1.1.conv1               20    28.0       12.06   1085.81      25.9    77.3       4.80  SIM
+layer1.1.conv2               20    29.0       12.06   1084.88      25.9    77.3       1.07  SIM
+layer2.0.conv1               40    30.5       12.06    542.87      25.9    77.3       4.50  SIM
+layer2.0.conv2               72    31.1       12.06    976.43      25.9    77.3       1.21  SIM
+layer2.0.downsample.0         8    36.9       12.05    108.54      25.9    77.3       3.12  SIM
+layer2.1.conv1               72    32.1       12.06    976.88      25.9    77.3       3.25  SIM
+layer2.1.conv2               72    32.7       12.06    976.30      25.9    77.3       0.66  SIM
+layer3.0.conv1              144    28.9       12.06    488.57      25.9    77.3       4.40  SIM
+layer3.0.conv2              288    29.8       12.06    976.34      25.9    77.3       0.79  SIM
+layer3.0.downsample.0        16    28.1       12.06     54.28      25.9    77.3       3.84  SIM
+layer3.1.conv1              288    30.8       12.06    976.44      25.9    77.3       1.25  SIM
+layer3.1.conv2              288    34.4       12.06    976.24      25.9    77.3       0.38  SIM
+layer4.0.conv1              576    28.6       12.06    488.37      25.9    77.3       2.66  SIM
+layer4.0.conv2             1152    29.8       12.06    976.42      25.9    77.3       1.17  SIM
+layer4.0.downsample.0        64    34.1       12.06     54.27      25.9    77.3       3.39  SIM
+layer4.1.conv1             1152    30.1       12.06    976.83      25.9    77.3       3.04  SIM
+layer4.1.conv2             1152    34.9       12.06    976.34      25.9    77.3       0.82  SIM
+--------------------------------------------------------------------------------------------
+
+DELAY   [MODEL]
+  bitline R_eff 519.71 ohm   C_bl 25.60 fF   tau 14.12 ps
+  settling 0.059 ns (0.5% of tile time)   ADC 12.000 ns
+  tile read 12.059 ns  ->  0.340 TOPS per tile
+  whole-network latency per image (K-tiles parallel; M-tiles and output positions serial): 422.96 us
+
+AREA    [MODEL on ASSUM]   input drive: 4-bit DAC
+  per tile: array 969 um2 (3.2%)   ADC 20000 um2 (66.0%)   drivers 6144 um2 (20.3%)   psum 3200 um2   shift-add 0 um2
+  2 ADC per column (split bitlines, one gain per branch; shared full scale)
+  4096 ReRAM cells/tile, 4.0 ADC/tile (mux 8:1)
+  5464 tiles, all weights resident (fully weight-stationary) -> 165.631 mm2
+  A 166 mm2 die is not manufacturable at sane cost. Re-run with --physical-tiles to time-multiplex, or raise --tile-m.
+
+ENERGY  [SIM array + MODEL periphery]
+  source: 19/19 layers with ngspice-measured array power
+  total 14865.9 nJ for 553,648,128 MACs per image = 0.0269 pJ/MAC
+  ADC is 77.3% of energy on average
+  energy shares (weighted per image): ADC 77.3%   drivers 12.1%   correction multiply 9.1%
+
+ALTERNATIVE: TIA SENSING  [MODEL on ASSUM: 12 uW, 1000 um2 per TIA]  (reported, not added above)
+  32 TIAs/tile, 384 uW/tile; tile 30313 -> 62313 um2; network 165.6 -> 340.5 mm2
+  always-on: 887.5 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 1.84 uJ/image   vs compute 14.87 uJ/image
+  correction multiply it would replace: 1.35 uJ/image
+
+REPROGRAMMING: none -- all weights resident, written once at deployment.
+
+EFFICIENCY
+  2.62 TOPS   74.5 TOPS/W   0.02 TOPS/mm2
+============================================================================================
+[SIM] measured by ngspice. [MODEL] closed form. [ASSUM] literature-typical placeholder -- replace with PDK data before publishing. Area and delay rest on [ASSUM]; the array power term does not.
+
+Wrote results/json/hw_fu_rr_highR_split_a4.json

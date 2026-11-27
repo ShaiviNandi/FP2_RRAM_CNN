@@ -1,0 +1,56 @@
+Loaded ngspice-measured array power for 19 layers.
+
+============================================================================================
+FP2-E1M0 2T2R ReRAM ACCELERATOR -- AREA / POWER / DELAY
+tile 32x16   node 65 nm   ADC 8 bit   Rsense 20 ohm   Vread 0.10 V
+============================================================================================
+
+Layer                     tiles   util%  t_tile(ns)     E(nJ)    fJ/MAC   ADC%E  P_arr(uW)  src
+--------------------------------------------------------------------------------------------
+layer1.0.conv1               72    38.6       16.00  12343.67     327.0    97.9      73.85  SIM
+layer1.0.conv2               72    40.7       16.00  12317.71     326.3    98.1      51.85  SIM
+layer1.1.conv1               72    40.3       16.00  12468.45     330.3    96.9     179.63  SIM
+layer1.1.conv2               72    42.0       16.00  12293.16     325.7    98.3      31.04  SIM
+layer2.0.conv1              144    42.4       16.00   6246.20     330.9    96.7     199.94  SIM
+layer2.0.conv2              288    39.9       16.00  12302.19     325.9    98.2      38.69  SIM
+layer2.0.downsample.0        16    42.1       16.00    693.55     330.7    96.8     192.75  SIM
+layer2.1.conv1              288    40.6       16.00  12385.69     328.1    97.5     109.48  SIM
+layer2.1.conv2              288    41.0       16.00  12274.53     325.2    98.4      15.24  SIM
+layer3.0.conv1              576    42.4       16.00   6221.56     329.6    97.1     158.15  SIM
+layer3.0.conv2             1152    41.7       16.00  12283.86     325.4    98.3      23.15  SIM
+layer3.0.downsample.0        64    40.4       16.00    690.55     329.3    97.2     146.91  SIM
+layer3.1.conv1             1152    42.4       16.00  12304.70     326.0    98.2      40.82  SIM
+layer3.1.conv2             1152    41.6       16.00  12269.86     325.0    98.4      11.29  SIM
+layer4.0.conv1             2304    41.5       16.00   6188.72     327.9    97.6     102.48  SIM
+layer4.0.conv2             4608    42.4       16.00  12306.37     326.0    98.2      42.23  SIM
+layer4.0.downsample.0       256    39.6       16.00    687.68     327.9    97.6     103.20  SIM
+layer4.1.conv1             4608    42.2       16.00  12356.93     327.3    97.8      85.10  SIM
+layer4.1.conv2             4608    42.5       16.00  12284.39     325.4    98.3      23.60  SIM
+--------------------------------------------------------------------------------------------
+
+DELAY   [MODEL]
+  bitline R_eff 13.44 ohm   C_bl 6.40 fF   tau 0.14 ps
+  settling 0.001 ns (0.0% of tile time)   ADC 16.000 ns
+  tile read 16.001 ns  ->  0.064 TOPS per tile
+  whole-network latency per image (K-tiles parallel; M-tiles and output positions serial): 2097.25 us
+
+AREA    [MODEL on ASSUM]   input drive: 4-bit DAC
+  per tile: array 242 um2 (1.0%)   ADC 20000 um2 (80.1%)   drivers 1536 um2 (6.1%)   psum 3200 um2   shift-add 0 um2
+  2 ADC per column (gain calibration possible)
+  1024 ReRAM cells/tile, 4.0 ADC/tile (mux 8:1)
+  21792 tiles, all weights resident (fully weight-stationary) -> 544.327 mm2
+  A 544 mm2 die is not manufacturable at sane cost. Re-run with --physical-tiles to time-multiplex, or raise --tile-m.
+
+ENERGY  [SIM array + MODEL periphery]
+  source: 19/19 layers with ngspice-measured array power
+  total 180919.8 nJ for 553,648,128 MACs per image = 0.3268 pJ/MAC
+  ADC is 97.8% of energy on average
+
+REPROGRAMMING: none -- all weights resident, written once at deployment.
+
+EFFICIENCY
+  0.53 TOPS   6.1 TOPS/W   0.00 TOPS/mm2
+============================================================================================
+[SIM] measured by ngspice. [MODEL] closed form. [ASSUM] literature-typical placeholder -- replace with PDK data before publishing. Area and delay rest on [ASSUM]; the array power term does not.
+
+Wrote results/json/hw_b32_8bit.json

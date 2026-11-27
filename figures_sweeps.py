@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-figures_sweeps.py
+"""figures_sweeps.py
 Figures and LaTeX tables for the two sweeps that closed the paper's open
 questions: device variability (7.1) and ADC resolution (7.2).
 
@@ -8,8 +7,7 @@ Standalone -- does not import make_figures.py, so drop it in and run. It reads
 variability.csv and adc_sweep.csv produced by analog_eval.py.
 
     python3 figures_sweeps.py --self-test
-    python3 figures_sweeps.py --outdir paper/figures
-"""
+    python3 figures_sweeps.py --outdir paper/figures"""
 import argparse
 import csv
 import math
@@ -70,11 +68,7 @@ def fig_variability(rows, outdir):
 
     Arranged to show two things at once: the raw readout is flat and bad (its
     error is the loading gain, which variability barely touches), while
-    calibrated accuracy holds within ~1 pt out to sigma=20%.
-
-    Error bars are +/-1 SD over the seeds recorded in the CSV. They are not
-    decoration: a tall-tile tolerance trend visible at n=1000 with 3 seeds is
-    within one SD and does not survive the full test set."""
+    calibrated accuracy holds within ~1 pt out to sigma=20%."""
     if not rows:
         return False
     blocks = sorted({int(r["block_size"]) for r in rows})
@@ -109,15 +103,7 @@ def fig_variability(rows, outdir):
 
 
 def fig_variability_robustness(rows, outdir):
-    """Accuracy lost from sigma=0 to the largest sigma, against tile height.
-
-    Loss grows monotonically with tile height, -0.54 pts at B=32 to -0.81 at
-    B=256, on the full test set with 10 seeds. The differences are a few tenths
-    of a point and require the full test set to resolve: at n=1000 the
-    confidence interval is +-1.9 pts, wide enough to reverse the ordering.
-
-    What survives, and is the point worth making: the loss is under 1 point at
-    every tile height, so blind calibration holds across the whole range."""
+    """Accuracy lost from sigma=0 to the largest sigma, against tile height."""
     if not rows:
         return False
     blocks = sorted({int(r["block_size"]) for r in rows})
@@ -194,20 +180,11 @@ def bits_needed(rows, tol=1.0):
 
 
 def fig_adc_energy(adc_rows, outdir, base_pj=None, base_adc_frac=None):
-    """What the ADC finding is worth in energy.
-
-    hw_model assumed a fixed 8-bit converter. SAR conversion energy scales as
-    2^bits (Walden figure of merit x 2^N), so dropping to the resolution this
-    sweep says is actually needed divides the ADC term by 2^(8-N) and leaves
-    everything else alone. This is a PROJECTION from measured accuracy, not a
-    new energy simulation -- re-run hw_model --adc-bits to confirm."""
+    """What the ADC finding is worth in energy."""
     if not adc_rows:
         return False
     # Hardcoded fallbacks, kept only so the figure still draws without the
-    # hw_model reports. They are from an earlier parameter set and no longer
-    # match: hw_b*.json currently gives 0.903 / 0.872 / 0.816 / 0.724 for the
-    # ADC energy fraction and 0.0887 / 0.0459 / 0.0246 / 0.0141 pJ per MAC.
-    # Pass --hw-json so the projection uses measured values.
+    # hw_model reports.
     base_pj = base_pj or {32: 0.4076, 64: 0.2365, 128: 0.1454, 256: 0.0962}
     base_adc_frac = base_adc_frac or {32: 0.789, 64: 0.685, 128: 0.556, 256: 0.418}
     if base_pj.get(32) == 0.4076:
@@ -241,14 +218,7 @@ def fig_adc_energy(adc_rows, outdir, base_pj=None, base_adc_frac=None):
 
 
 def fig_drift(rows, outdir):
-    """Accuracy against retention time, one panel per tile height.
-
-    The result that changed the design. A calibration computed once at
-    manufacture (`stale`) decays badly -- 27 points at one year -- while one
-    recomputed from the drifted array (`recalib`) tracks the digital ceiling
-    indefinitely. Time is logarithmic because power-law drift makes damage
-    accumulate with log t, which is also why a geometric refresh schedule
-    bounds it with about ten refreshes over a product's life."""
+    """Accuracy against retention time, one panel per tile height."""
     if not rows:
         return False
     blocks = sorted({int(r["block_size"]) for r in rows})
@@ -282,10 +252,7 @@ def fig_drift(rows, outdir):
 
 def fig_drift_cost(rows, outdir):
     """How much a never-refreshed calibration loses, against time, per tile
-    height. Also shows the one trend worth a second look: taller tiles decay
-    LESS when stale (11.9 pts at B=256 against 27.3 at B=32). The differences
-    here are tens of points, far outside seed noise, unlike the sub-point
-    variability trend that turned out to be sampling error."""
+    height."""
     if not rows:
         return False
     blocks = sorted({int(r["block_size"]) for r in rows})

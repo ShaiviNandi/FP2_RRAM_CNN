@@ -1,42 +1,7 @@
 #!/usr/bin/env python3
-"""
-analog_eval.py
+"""analog_eval.py
 End-to-end Top-1 accuracy with every convolution executed through the ACTUAL
 resistive-divider crossbar, not through a digital surrogate.
-
-Why this is the missing number:
-codesign_sweep.py reports accuracy from qat_finetune_fp2.py, which uses
-fake-quantized weights and an EXACT dot product. It contains no crossbar. So
-its accuracy column answers "what does FP2 quantization cost?" and says
-nothing about what the analog readout costs on top.
-
-That gap matters because the two move in opposite directions with block size B:
-
-    B=32  -> acc 92.44,  analog SNR 10.99 dB
-    B=128 -> acc 92.57,  analog SNR  6.76 dB
-
-Accuracy says B=128 is free. SNR says B=128 costs 4.2 dB. Only an end-to-end
-analog forward pass can say which one governs, and that is the difference
-between "FP2 should use B=128 on a crossbar, here is 2.8x efficiency for free"
-and "the analog noise floor binds, B=32 is correct". Both are publishable, and
-guessing between them is not an option.
-
-How it stays exact and still finishes:
-crossbar_array_test.golden_array_matmul solves each column independently:
-
-    v_blp[k] = (sum_i v_i / r_p[i,k]) / (1/Rs + sum_i 1/r_p[i,k])
-
-That is a closed form, not an iterative solve, so it vectorises exactly:
-
-    Gp        = 1 / Rp                                  [M, K]
-    sum_g[k]  = Gp.sum(0) + 1/Rs                        [K]
-    numer     = Gp.T @ V                                [K, P]
-    v_blp     = numer / sum_g[:, None]                  [K, P]
-
-One matmul per tile per polarity, on the GPU, in float64. No approximation is
-introduced anywhere -- --self-test asserts agreement with the scalar reference
-implementation to machine precision, and that reference is itself the model
-ngspice validated across all 87,168 tiles at 3.4e-7% worst case.
 
 So the chain of evidence is: ngspice -> golden_array_matmul -> this. Every link
 is checked, and the accuracy number at the end is a circuit-exact DC result
@@ -47,20 +12,12 @@ ADC quantization of each bitline voltage (--adc-bits), log-normal programming
 scatter frozen per device (--variability), and power-law conductance drift with
 state-dependent and cell-to-cell-dispersed exponents (--drift).
 
-What it still does not model:
-Read noise, IR drop along the wordlines, temperature, and the tail of the
-retention distribution. All make the real number worse. Treat this as the
-ceiling the analog path allows, not as silicon.
-
 Usage:
     python3 analog_eval.py --self-test           # no data, no GPU needed
 
-    # the crux number for one block size
     python3 analog_eval.py --checkpoint qat_b128.pth --block-size 128         --data-dir ./data --max-images 2000
 
-    # the crux TABLE: digital vs analog accuracy across the co-design sweep
-    python3 analog_eval.py --sweep 32,64,128,256 --data-dir ./data         --max-images 2000 --out-csv analog_accuracy.csv
-"""
+    python3 analog_eval.py --sweep 32,64,128,256 --data-dir ./data         --max-images 2000 --out-csv analog_accuracy.csv"""
 import argparse
 import csv
 import json
@@ -91,18 +48,70 @@ if TORCH_OK:
 R_LRS = col.R_FOR_MAGNITUDE[1.0]
 R_MID = col.R_FOR_MAGNITUDE[0.5]
 R_HRS = col.R_FOR_MAGNITUDE[0.0]
+R_ACCESS = 0.0          # series resistance per cell (access transistor), ohm
 G_LRS = 1.0 / R_LRS
+# Readout topology, set by configure():
+#   "split"  two bitlines per column, one ADC each, subtracted digitally
+#            (the design in the paper; calibration scales each branch)
+#   "single" sign-weighted 2T2R: negative cells driven with -V, both cells
+#            summed on one node, one ADC per column quantizes the difference
+SENSE = "split"
+# Distributed wire resistance, set by configure(). None = ideal wires (the
+# lumped shared-sense model). Otherwise a dict with r_wl, r_drv, r_bl (ohm per
+# cell pitch / per driver), the worker count and a cache directory for the
+# compile-time mesh coefficients (see wire_mesh.py). 'single' readout only.
+WIRE = None
+# N > 0 = unsigned N-bit levels on [0, clip], clip fitted per layer on the
+# calibration images: 'max' or a percentile such as 99.99. Applied in every
+# mode, including 'ideal', so the digital ceiling sees the same activations as
+# the analog readout.
+ACT_BITS = 0
+ACT_CLIP = "max"
+# Stored per-bitline correction factor alpha: 0 = float, N > 0 = N-bit
+# fixed point, affine over the layer's [alpha_min, alpha_max] (two constants
+# per layer). The E8M0 block scale stays a separate shift.
+ALPHA_BITS = 0
+# True only inside calibrate_layers: lets a layer with activation
+# quantization run before its clip is fitted.
+_CALIBRATING = False
+
+
+def configure(r_scale=1.0, r_access=0.0, sense="split", r_wl=0.0, r_drv=0.0,
+              r_bl=0.0, wire_workers=1, wire_cache=None,
+              wire_correction="loading", act_bits=0, act_clip="max",
+              alpha_bits=0):
+    """Set the device point and the readout topology for every layer built after
+    this call. r_scale multiplies all three resistances, so the LRS/HRS
+    contrast stays fixed while R_LRS moves."""
+    global R_LRS, R_MID, R_HRS, R_ACCESS, G_LRS, SENSE, WIRE
+    global ACT_BITS, ACT_CLIP, ALPHA_BITS
+    ACT_BITS, ALPHA_BITS = int(act_bits), int(alpha_bits)
+    ACT_CLIP = act_clip if act_clip == "max" else float(act_clip)
+    if sense not in ("split", "single"):
+        raise ValueError(f"unknown sense {sense!r}")
+    if wire_correction not in ("loading", "mesh"):
+        raise ValueError(f"unknown wire_correction {wire_correction!r}")
+    if r_wl > 0 or r_drv > 0 or r_bl > 0:
+        if sense != "single":
+            raise NotImplementedError("wire resistance is modelled for the "
+                                      "'single' readout only")
+        WIRE = dict(r_wl=r_wl, r_drv=r_drv, r_bl=r_bl, workers=wire_workers,
+                    cache=wire_cache, correction=wire_correction)
+    else:
+        WIRE = None
+    R_LRS = col.R_FOR_MAGNITUDE[1.0] * r_scale
+    R_MID = col.R_FOR_MAGNITUDE[0.5] * r_scale
+    R_HRS = col.R_FOR_MAGNITUDE[0.0] * r_scale
+    R_ACCESS = r_access
+    G_LRS = 1.0 / (R_LRS + R_ACCESS)
+    SENSE = sense
 
 
 # =============================================================================
 # Vectorised exact crossbar
 # =============================================================================
 def fp2_resistances(Wq):
-    """FP2 levels -> (Rp, Rn), mirroring crossbar_array_test.decompose_differential.
-
-    A zero weight puts BOTH polarities at full HRS, which is why an all-zero
-    tile produces exactly zero differential current rather than an offset --
-    the ngspice self-test checks precisely this degenerate case."""
+    """FP2 levels -> (Rp, Rn), mirroring crossbar_array_test.decompose_differential."""
     mag = Wq.abs()
     r_mag = torch.where(mag > 0.75, torch.full_like(Wq, R_LRS),
              torch.where(mag > 0.25, torch.full_like(Wq, R_MID),
@@ -111,7 +120,8 @@ def fp2_resistances(Wq):
     hrs = torch.full_like(Wq, R_HRS)
     Rp = torch.where(pos, r_mag, hrs)
     Rn = torch.where(pos, hrs, r_mag)
-    return Rp, Rn
+    # The access transistor is in series with every cell (linear stand-in).
+    return Rp + R_ACCESS, Rn + R_ACCESS
 
 
 def analog_matmul(Wq, V, r_sense, vread, mode="analog"):
@@ -128,37 +138,6 @@ def analog_matmul(Wq, V, r_sense, vread, mode="analog"):
       "ideal"     the Rsense->0 limit, i.e. the digital-exact FP2 dot product
                   expressed in the same current units. Use as the baseline.
 
-    THE LOADING ERROR IS A DETERMINISTIC GAIN, NOT NOISE
-    ----------------------------------------------------
-    Rearranging the nodal solution for one polarity:
-
-        i_p = (sum_i v_i/r_p_i) / (1 + Rs * sum_i 1/r_p_i)
-            = i_ideal_p / (1 + Rs * G_col_p)
-
-    The denominator depends ONLY on the programmed conductances of that
-    column. It is a compile-time constant, identical for every activation
-    vector ever applied. So the shared-Rsense "error" this repo has been
-    measuring as SNR_analog is, in this model, a per-column scale factor --
-    and at M=32 with ~42% utilisation it is a 33% attenuation, rising to 71%
-    at M=256. That is not degradation, it is gain.
-
-    Because 2T2R reads the two bitlines on separate ADCs (hw_model already
-    budgets 2K converters per tile), each branch can be rescaled by its own
-    known (1 + Rs*G_col) BEFORE the digital subtraction, and the correction
-    is then algebraically exact: the result collapses to (Gp - Gn)^T @ Vw,
-    the ideal MAC.
-
-    WHAT THIS MEANS FOR THE SNR NUMBERS
-    -----------------------------------
-    In a noiseless deterministic model every error is systematic by
-    construction, so "correctable in principle" is close to tautological
-    here. The honest reading is that SNR_analog as previously reported
-    OVERSTATES the analog penalty, because it charges the crossbar for an
-    artifact a calibration LUT removes. The residual physical penalty needs
-    device-to-device variability, read noise, conductance drift and ADC
-    quantisation -- none of which this model contains. Report the corrected
-    number as the optimistic bound and say plainly what is missing.
-
     The correction is also NOT free in silicon: it needs one multiplier and
     one stored constant per column, and it assumes the programmed
     conductances are known exactly, which after write-verify they roughly
@@ -169,15 +148,7 @@ def analog_matmul(Wq, V, r_sense, vread, mode="analog"):
 
 
 def quantize_adc(v, bits, fs):
-    """Signed uniform mid-tread quantizer over +-fs.
-
-    Applied to the BITLINE VOLTAGE, before the gain correction and before the
-    differential subtraction, because that is where a real ADC sits: the 2T2R
-    column has two bitlines and hw_model already budgets two converters per
-    column. Quantizing each branch separately and subtracting afterwards is
-    strictly noisier than quantizing the difference would be -- the two
-    quantization errors are independent, so their variances add -- and it is
-    what the hardware actually does."""
+    """Signed uniform mid-tread quantizer over +-fs."""
     if not bits or bits <= 0:
         return v
     levels = 2 ** (bits - 1)
@@ -186,19 +157,7 @@ def quantize_adc(v, bits, fs):
 
 
 def analog_matmul_G(G, V, r_sense, vread, mode="analog", adc_bits=0, adc_fs=None):
-    """The solve, given conductances directly.
-
-    G = (Gp, Gn, Gp_cal, Gn_cal). The first pair is what the DEVICE actually
-    is; the second is what the CALIBRATION BELIEVES it is. They differ under
-    device variability, and that difference is the whole experiment: a
-    calibration constant computed from the nominal programmed conductance is
-    wrong by roughly the variability sigma, so the exactness of the correction
-    degrades gracefully or catastrophically depending on how the errors
-    accumulate down a column.
-
-    Note the 'ideal' target uses the NOMINAL conductances: the reference is
-    the dot product the network was trained to compute, not the one a
-    particular perturbed device happens to implement."""
+    """The solve, given conductances directly."""
     Gp, Gn, Gp_cal, Gn_cal = G
     Vw = vread * V
 
@@ -211,13 +170,8 @@ def analog_matmul_G(G, V, r_sense, vread, mode="analog", adc_bits=0, adc_fs=None
     v_bln = (Gn.t() @ Vw) / (sum_gn + inv_rs).unsqueeze(1)
 
     if adc_bits:
-        # Full scale. `None` means per-call auto-ranging from the observed peak,
-        # i.e. a PERFECT AGC that always uses the whole converter range. That is
-        # optimistic: a real design fixes full scale per layer from calibration
-        # data and loses whatever headroom the worst-case input demands. Note
-        # also that the divider makes the bitline swing far smaller than
-        # V_read -- at M=32 it is ~0.03 V against a 0.1 V drive -- so scaling
-        # full scale to V_read instead would throw away roughly two bits.
+        # Full scale. `None` auto-ranges per call from the observed peak, i.e.
+        # a perfect AGC using the whole converter range.
         fs = adc_fs
         if fs is None:
             fs = float(torch.maximum(v_blp.abs().max(), v_bln.abs().max()))
@@ -237,29 +191,6 @@ def analog_matmul_G(G, V, r_sense, vread, mode="analog", adc_bits=0, adc_fs=None
 
 def apply_drift(G, t_s, nu_lrs, nu_hrs, nu_sigma, gen, t_ref=1.0):
     """Conductance relaxation over time: G(t) = G(t_ref) * (t/t_ref)^(-nu).
-
-    The power law is the standard resistance-drift model from the PCM
-    literature and is applied to ReRAM for the same reason: the filament
-    relaxes structurally after programming, and the relaxation is
-    scale-free over many decades of time.
-
-    Two details that decide whether the calibration survives:
-
-    STATE DEPENDENCE. The high-resistance state relaxes markedly faster than
-    the low-resistance state -- HRS has no stable conductive filament to hold
-    it. So nu_hrs > nu_lrs. This matters less than it looks for the gain
-    constant, because sum_G over a column is dominated by the LRS/MID cells
-    (1.8e-3 S each against HRS's 4.6e-6 S), but it does move the differential
-    zero-point.
-
-    CELL-TO-CELL SPREAD IN nu. This is the part that cannot be calibrated
-    away. If every cell drifted by the same factor, the gain constant would
-    simply be wrong by a known amount and a single global rescale would fix
-    it. Because nu itself varies cell to cell, drift injects DISPERSION that
-    grows with log(t), and dispersion is not a per-column constant. This is
-    the mechanism by which drift can break a compile-time calibration when
-    programming scatter did not: programming scatter is frozen at t=0 and the
-    constants are computed after it, whereas drift keeps moving.
 
     G is split by magnitude rather than by a stored mask: cells above the
     geometric mean of G_LRS and G_HRS are treated as programmed-on."""
@@ -284,23 +215,11 @@ def fmt_time(t_s):
 
 
 def perturb_conductance(G, sigma, gen):
-    """Log-normal device-to-device variability on a programmed conductance.
-
-    Log-normal, not Gaussian: conductance is strictly positive and ReRAM
-    programming spread is multiplicative (a cell 20% high stays 20% high), so
-    an additive Gaussian would both allow negative conductances and misstate
-    the tail. sigma is the standard deviation of ln(G), so sigma=0.1 is
-    roughly a 10% 1-sigma spread.
-
-    This is programmed ONCE per device at conversion time and then frozen --
-    it is fabrication and write scatter, not per-read noise. Read noise and
-    drift are separate effects and are still not modelled."""
+    """Log-normal device-to-device variability on a programmed conductance."""
     if sigma <= 0:
         return G
     # Draw on CPU and move: a torch.Generator is bound to one device type, and
-    # seeding a CUDA generator does not reproduce a CPU one anyway. Drawing on
-    # CPU keeps the device instance bit-identical across CPU and GPU runs,
-    # which matters because each seed is meant to be "one chip".
+    # seeding a CUDA generator does not reproduce a CPU one anyway.
     noise = torch.randn(G.shape, generator=gen, dtype=G.dtype, device="cpu")
     return G * torch.exp(sigma * noise.to(G.device))
 
@@ -338,23 +257,31 @@ def quantize_blocks(W_MK, block, scale_mode):
 
 
 class AnalogConv2d(nn.Module):
-    """Conv2d whose forward is im2col + tiled exact-crossbar matmul.
-
-    Tiles along M are quantization blocks (block == tile_m, enforced), so each
-    tile's output current can be rescaled by that block's single scale and the
-    partial sums added digitally -- which is what the real accumulator does."""
+    """Conv2d whose forward is im2col + tiled exact-crossbar matmul."""
 
     def __init__(self, conv, block, tile_k, r_sense, vread, scale_mode, device,
                  mode="analog", sigma=0.0, gen=None, calib_knows_actual=False,
                  adc_bits=0, adc_fs=None, dtype=torch.float32,
                  drift_t=0.0, nu_lrs=0.01, nu_hrs=0.05, nu_sigma=0.004,
-                 recalibrate=False):
+                 recalibrate=False, timelaw=False):
         super().__init__()
         self.mode = mode
         self.sigma = sigma
         self.calib_knows_actual = calib_knows_actual
         self._gen = gen
-        self.adc_bits, self.adc_fs = adc_bits, adc_fs
+        self.adc_bits = adc_bits
+        self.sense = SENSE
+        self.n_branch = 2 if self.sense == "split" else 1
+        # Full scale: None (oracle), or one tensor per ADC branch, each
+        # broadcastable to [T, K, P].
+        self.adc_fs = (None if adc_fs is None else
+                       [torch.as_tensor(adc_fs)] * self.n_branch)
+        # Running per-bitline peaks while an ADC full-scale calibration pass
+        # runs (see calibrate_adc_fs).
+        self._fs_cal = None
+        # True while calibrate_adc_fs fits this layer or a layer upstream of
+        # it: the ADC passes the bitline voltage through unquantized.
+        self._adc_bypass = False
         self.stride, self.padding = conv.stride, conv.padding
         self.kh, self.kw = conv.kernel_size
         self.out_ch = conv.out_channels
@@ -370,78 +297,204 @@ class AnalogConv2d(nn.Module):
         self.m_ranges = [(i, min(i + block, self.M)) for i in range(0, self.M, block)]
         self.k_ranges = [(i, min(i + tile_k, self.K)) for i in range(0, self.K, tile_k)]
 
-        # Conductances are resolved ONCE here, not per forward pass. Device
-        # variability is a property of the programmed array: the same cell is
-        # the same amount wrong on every read, for the life of the chip.
-        # Re-sampling it per batch would model read noise instead, average it
-        # away over the test set, and flatter the design.
+        # Conductances are resolved ONCE here, not per forward pass.
         Rp_nom, Rn_nom = fp2_resistances(self.Wq)
         Gp_nom, Gn_nom = 1.0 / Rp_nom, 1.0 / Rn_nom
         Gp_act = perturb_conductance(Gp_nom, sigma, gen)
         Gn_act = perturb_conductance(Gn_nom, sigma, gen)
         # What the calibration LUT believes. Blind calibration uses the target
-        # conductance; write-verify calibration measures the real one.
+        # conductance; measured-alpha calibration reads the real one back.
         Gp_cal = Gp_act if calib_knows_actual else Gp_nom
         Gn_cal = Gn_act if calib_knows_actual else Gn_nom
 
-        # Drift acts after programming and keeps acting. The calibration
-        # constants were computed at deployment, so by default they are stale
-        # by exactly this much -- that is the whole question. --recalibrate
-        # models a field refresh that re-reads the array and recomputes them,
-        # which is the upper bound on what any calibration policy can do.
+        # Calibration constants are computed at deployment, so by default they
+        # carry the full drift error accumulated since. --recalibrate models a
+        # field refresh that re-reads the array and recomputes them, bounding
+        # what any calibration policy can achieve.
         self.refresh_gain = None
+        # The chip as deployed, before drift. The ADC full scale is set once at
+        # deployment, so a drifted array must be ranged from THESE conductances
+        # unless a field refresh re-ranges it (see set_deployment_state).
+        G_t0 = (Gp_act, Gn_act) if drift_t > 0 else None
         if drift_t > 0:
             Gp_act = apply_drift(Gp_act, drift_t, nu_lrs, nu_hrs, nu_sigma, gen)
             Gn_act = apply_drift(Gn_act, drift_t, nu_lrs, nu_hrs, nu_sigma, gen)
             if recalibrate:
                 Gp_cal, Gn_cal = Gp_act, Gn_act
-                # Drift changes the WEIGHTS, not only the loading. Fixing the
-                # loading constant alone leaves the whole layer scaled down by
-                # roughly the LRS retention factor -- 16% at one year, which
-                # dominates everything else. A field refresh that is already
-                # re-reading the array can also fold a per-column gain into
-                # the block scale it is about to apply, at zero runtime cost,
-                # because that multiply is in the digital path anyway.
-                #
-                # The least-squares optimal scalar per column, mapping the
-                # drifted differential conductance back onto the nominal one:
-                #     alpha_k = <D_nom_k, D_act_k> / <D_act_k, D_act_k>
-                # It cannot undo per-cell dispersion -- one scalar cannot fix
-                # M independent errors -- which is precisely the irreducible
-                # part of drift.
+                # Drift changes the weights, not just the loading.
                 D_nom = Gp_nom - Gn_nom
                 D_act = Gp_act - Gn_act
-                num = (D_nom * D_act).sum(0)
-                den = (D_act * D_act).sum(0).clamp_min(1e-30)
-                self.refresh_gain = (num / den)          # [K]
+                num = (D_nom * D_nom).sum(0)
+                den = (D_nom * D_act).sum(0)
+                den = torch.where(den.abs() > 1e-30, den, torch.ones_like(den))
+                self.refresh_gain = torch.where(num > 0, num / den,
+                                                torch.ones_like(num))   # [K]
+        # Time-law prediction (no read-back). In the lumped model, a column
+        # whose cells all drift as G0 (t/t0)^-nu needs
+        #     alpha(t) = (t/t0)^nu + R_s G_col,0 = alpha_0 - 1 + (t/t0)^nu,
+        self.alpha_shift = 0.0
+        self.nu_bar = None
+        if timelaw and drift_t > 1.0 and not recalibrate:
+            g_split = math.sqrt((1.0 / R_LRS) * (1.0 / R_HRS))
+            Gc = torch.cat([Gp_cal.reshape(-1), Gn_cal.reshape(-1)])
+            nu = torch.where(Gc > g_split, torch.full_like(Gc, nu_lrs),
+                             torch.full_like(Gc, nu_hrs))
+            self.nu_bar = float((Gc * nu).sum() / Gc.sum().clamp_min(1e-300))
+            self.alpha_shift = float(drift_t ** self.nu_bar - 1.0)
         self.G = (Gp_act, Gn_act, Gp_cal, Gn_cal)
 
         # --- batched tile layout -------------------------------------------
-        # One bmm over all M-tiles instead of a Python loop over them. At B=32
-        # a layer with M=4608 has 144 tiles; times 19 layers times ~79 batches
-        # that was ~216k kernel launches per pass, each on a matrix far too
-        # small to occupy the GPU. Hence single-digit utilisation.
-        #
-        # M is padded up to a whole number of tiles with ZERO conductance and
-        # ZERO activation. That is not a fudge: a row with zero conductance is
-        # an open circuit, contributing nothing to either the numerator or the
-        # sum_g denominator, which is exactly what an unused row in a partial
-        # tile is. --self-test asserts the batched path reproduces the loop
-        # bit-for-bit, including the partial-tile case (M=576, block=128).
+        # One bmm over all M-tiles rather than a Python loop.
         self.T = (self.M + block - 1) // block
         self.Mpad = self.T * block
         pad = self.Mpad - self.M
-        self.Gb = []
-        for g in self.G:
+        def _tile(g):
             if pad:
                 g = torch.cat([g, torch.zeros(pad, self.K, dtype=g.dtype,
                                               device=g.device)], dim=0)
-            self.Gb.append(g.reshape(self.T, block, self.K).contiguous())
+            return g.reshape(self.T, block, self.K).contiguous()
+
+        self.Gb = [_tile(g) for g in self.G]
+        self._t0 = (_tile(G_t0[0]), _tile(G_t0[1])) if G_t0 is not None else None
+        self._drifted = None
         self.sum_gp = self.Gb[0].sum(1)        # [T,K]  actual, for the solve
         self.sum_gn = self.Gb[1].sum(1)
         self.corr_p = 1.0 + r_sense * self.Gb[2].sum(1)   # believed, for calib
         self.corr_n = 1.0 + r_sense * self.Gb[3].sum(1)
+        # Sign-weighted single node: both cells load the same node, so the
+        # gain is set by the sum of both conductance sums.
+        self.corr_s = 1.0 + r_sense * (self.Gb[2].sum(1) + self.Gb[3].sum(1))
+        # Wire resistance: the compile-time mesh coefficients replace the
+        # lumped shared-sense solve (single readout only, see configure).
+        self.wire = WIRE if self.mode != "ideal" else None
+        self.A = None
+        self.alpha_bits = ALPHA_BITS
+        if self.wire is not None:
+            self._build_wire()
+        self._quantize_alpha()
+        # Activation DAC (see ACT_BITS). The clip is fitted by calibrate_layers
+        # before any test image is seen.
+        self.act_bits, self.act_clip_mode = ACT_BITS, ACT_CLIP
+        self.act_clip = None
+        self._act_cal = None
         self.scale_b = self.scale.contiguous()            # [T,K]
+
+    def _quantize_alpha(self):
+        """Round every stored correction factor to ALPHA_BITS, affine over
+        the layer's own range. No-op for float factors."""
+        b = getattr(self, "alpha_bits", 0)
+        if not b:
+            return
+        n = 2 ** b - 1
+        for name in ("corr_s", "corr_p", "corr_n"):
+            t = getattr(self, name, None)
+            if t is None or not torch.is_tensor(t):
+                continue
+            lo, hi = t.min(), t.max()
+            if float(hi - lo) <= 0:
+                continue
+            step = (hi - lo) / n
+            setattr(self, name, lo + torch.round((t - lo) / step) * step)
+
+    # --- activation DAC ---------------------------------------------------
+    def begin_act_calibration(self):
+        self._act_cal = {"max": 0.0, "samples": []}
+
+    def record_act(self, x):
+        """Per image, a fixed-stride sample of at most 2048 input values,
+        plus the exact running max. Batch-size independent."""
+        c = self._act_cal
+        x = x.detach().to(torch.float64)
+        c["max"] = max(c["max"], float(x.max()))
+        flat = x.reshape(x.shape[0], -1)
+        stride = max(1, flat.shape[1] // 2048)
+        c["samples"].append(flat[:, ::stride].reshape(-1).cpu())
+
+    def end_act_calibration(self):
+        c = self._act_cal
+        if self.act_clip_mode == "max":
+            clip = c["max"]
+        else:
+            allv = torch.cat(c["samples"])
+            clip = float(torch.quantile(allv, float(self.act_clip_mode) / 100.0))
+        self.act_clip = max(clip, 1e-12)
+        self._act_cal = None
+
+    def quantize_act(self, V):
+        n = 2 ** self.act_bits - 1
+        step = self.act_clip / n
+        return torch.round(V.clamp(0.0, self.act_clip) / step) * step
+
+    def _build_wire(self):
+        """Mesh coefficients from the ACTUAL conductances (the physics), and, with
+        wire_correction='mesh', the least-squares gain per column fitted to
+        them against the TARGET differential conductance."""
+        import wire_mesh
+        w = self.wire
+        A = wire_mesh.layer_coeffs(
+            self.Gb[0].double().cpu().numpy(), self.Gb[1].double().cpu().numpy(),
+            self.tile_k, self.r_sense, w["r_wl"], w["r_drv"], w["r_bl"],
+            workers=w["workers"], cache_dir=w["cache"],
+            label=f"{self.T} x {-(-self.K // self.tile_k)} tile groups")
+        self.A = torch.as_tensor(A, dtype=self.dtype, device=self.Gb[0].device)
+        if w["correction"] == "mesh":
+            D = (self.Gb[2] - self.Gb[3]).to(self.dtype)          # [T,b,K]
+            num = (self.A * D).sum(1)
+            den = (self.A * self.A).sum(1)
+            self.corr_s = torch.where(den > 0, num / den.clamp_min(1e-300),
+                                      torch.ones_like(num))
+            self._quantize_alpha()
+
+    # --- ADC full-scale calibration ----------------------------------------
+    def begin_adc_fs_calibration(self):
+        """Start recording the peak of every ADC input (per tile, column and
+        branch). calibrate_adc_fs fits one layer at a time: every layer
+        upstream is already frozen, so this layer sees the inputs it will see
+        at test time, and its own ADC is bypassed while it is being fitted."""
+        self.adc_fs = None
+        self._adc_bypass = True
+        self._fs_cal = [torch.zeros(self.T, self.K, dtype=self.dtype,
+                                    device=self.Gb[0].device)
+                        for _ in range(self.n_branch)]
+
+    def end_adc_fs_calibration(self, headroom=1.0, granularity="tile"):
+        """Freeze the full scale. 'layer' one reference for the whole layer, the
+        cheapest hardware 'tile' one reference shared by all ADCs of a tile
+        'bitline' one reference per ADC (per bitline in 'split', per column in
+        'single'), set from that ADC's own peak"""
+        if self._fs_cal is None:
+            raise RuntimeError("end_adc_fs_calibration without begin")
+        pk = [c * headroom for c in self._fs_cal]                  # [T,K] each
+        if granularity == "bitline":
+            fs = [c.clamp_min(1e-18).unsqueeze(2).clone() for c in pk]
+        else:
+            m = torch.stack(pk).amax(dim=(0, 2))                    # [T]
+            if granularity == "layer":
+                m = m.max().expand(self.T)
+            elif granularity != "tile":
+                raise ValueError(f"unknown granularity {granularity!r}")
+            f = m.clamp_min(1e-18).reshape(self.T, 1, 1).clone()
+            fs = [f] * self.n_branch
+        self.adc_fs = fs
+        self._fs_cal = None
+        self._adc_bypass = False
+
+    def set_deployment_state(self, at_deployment):
+        """Swap the array between its deployed (t=0) and drifted
+        conductances. Only the actual conductances move; the calibration
+        constants and refresh gain are left as built. No-op without drift."""
+        if self._t0 is None:
+            return
+        if at_deployment and self._drifted is None:
+            self._drifted = (self.Gb[0], self.Gb[1])
+            self.Gb[0], self.Gb[1] = self._t0
+        elif not at_deployment and self._drifted is not None:
+            self.Gb[0], self.Gb[1] = self._drifted
+            self._drifted = None
+        self.sum_gp = self.Gb[0].sum(1)
+        self.sum_gn = self.Gb[1].sum(1)
+        if self.wire is not None:
+            self._build_wire()
 
     def forward(self, x):
         N = x.shape[0]
@@ -449,6 +502,12 @@ class AnalogConv2d(nn.Module):
                         stride=self.stride, padding=self.padding)     # [N,M,L]
         L = cols.shape[-1]
         V = cols.permute(1, 0, 2).reshape(self.M, N * L)              # [M, N*L]
+        if self.act_bits:
+            if self.act_clip is not None:
+                V = self.quantize_act(V)
+            elif not _CALIBRATING:
+                raise RuntimeError("activation clip not fitted: call "
+                                   "prepare_adc() after convert_model()")
         P = V.shape[1]
         if self.Mpad != self.M:
             V = torch.cat([V, torch.zeros(self.Mpad - self.M, P,
@@ -465,25 +524,54 @@ class AnalogConv2d(nn.Module):
             i = torch.bmm((self.Gb[2] - self.Gb[3]).transpose(1, 2), Vw)
         else:
             inv_rs = 1.0 / self.r_sense
-            v_blp = torch.bmm(Gp.transpose(1, 2), Vw) / (self.sum_gp + inv_rs).unsqueeze(2)
-            v_bln = torch.bmm(Gn.transpose(1, 2), Vw) / (self.sum_gn + inv_rs).unsqueeze(2)
-            if self.adc_bits:
+            if self.sense == "single" and self.A is not None:
+                # Full mesh with wire resistance: I = A^T V, v = I * Rs.
+                v_bl = torch.bmm(self.A.transpose(1, 2), Vw) * self.r_sense
+                branches = [v_bl]
+            elif self.sense == "single":
+                # KCL at the shared node: +V on positive cells, -V on negative
+                # cells, one sense resistor. v = sum V(Gp-Gn)/(sum Gp+Gn + 1/Rs)
+                v_bl = (torch.bmm((Gp - Gn).transpose(1, 2), Vw)
+                        / (self.sum_gp + self.sum_gn + inv_rs).unsqueeze(2))
+                branches = [v_bl]
+            else:
+                v_blp = torch.bmm(Gp.transpose(1, 2), Vw) / (self.sum_gp + inv_rs).unsqueeze(2)
+                v_bln = torch.bmm(Gn.transpose(1, 2), Vw) / (self.sum_gn + inv_rs).unsqueeze(2)
+                branches = [v_blp, v_bln]
+            if self.adc_bits and self._adc_bypass:
+                if self._fs_cal is not None:
+                    peaks = [b.abs().amax(dim=2) for b in branches]
+                    self._fs_cal = [torch.maximum(c, p)
+                                    for c, p in zip(self._fs_cal, peaks)]
+            elif self.adc_bits:
                 # Full scale per tile, matching one converter per bitline of a
-                # tile. self.adc_fs pins it instead, which is what a real design
-                # does (fixed per layer from calibration data).
+                # tile.
+                #   adc_fs is None  -> "oracle": the range is the peak of the
+                #                      CURRENT batch. A real chip cannot do
+                #                      this, and the result depends on batch
+                #                      (--adc-fs-mode oracle).
+                #   adc_fs set      -> frozen full scale from calibrate_adc_fs,
+                #                      fitted on held-out TRAINING images. Test
+                #                      inputs above it clip, as on silicon.
                 if self.adc_fs is None:
-                    fs = torch.maximum(v_blp.abs().amax(dim=(1, 2)),
-                                       v_bln.abs().amax(dim=(1, 2)))
-                    fs = fs.clamp_min(1e-18).view(self.T, 1, 1)
+                    peaks = [b.abs().amax(dim=2) for b in branches]  # [T,K]
+                    f = (torch.stack(peaks).amax(dim=(0, 2))
+                         .clamp_min(1e-18).view(self.T, 1, 1))
+                    fs = [f] * self.n_branch
                 else:
                     fs = self.adc_fs
-                v_blp = quantize_adc(v_blp, self.adc_bits, fs)
-                v_bln = quantize_adc(v_bln, self.adc_bits, fs)
-            i_p, i_n = v_blp / self.r_sense, v_bln / self.r_sense
-            if self.mode == "corrected":
-                i_p = i_p * self.corr_p.unsqueeze(2)
-                i_n = i_n * self.corr_n.unsqueeze(2)
-            i = i_p - i_n
+                branches = [quantize_adc(b, self.adc_bits, f)
+                            for b, f in zip(branches, fs)]
+            if self.sense == "single":
+                i = branches[0] / self.r_sense
+                if self.mode == "corrected":
+                    i = i * (self.corr_s + self.alpha_shift).unsqueeze(2)
+            else:
+                i_p, i_n = branches[0] / self.r_sense, branches[1] / self.r_sense
+                if self.mode == "corrected":
+                    i_p = i_p * (self.corr_p + self.alpha_shift).unsqueeze(2)
+                    i_n = i_n * (self.corr_n + self.alpha_shift).unsqueeze(2)
+                i = i_p - i_n
         out = (i / (self.vread * G_LRS) * self.scale_b.unsqueeze(2)).sum(0)
         if self.refresh_gain is not None:
             out = out * self.refresh_gain.unsqueeze(1)
@@ -500,7 +588,7 @@ def convert_model(model, block, tile_k, r_sense, vread, scale_mode, device,
                   sigma=0.0, seed=0, calib_knows_actual=False,
                   adc_bits=0, adc_fs=None, dtype=torch.float32,
                  drift_t=0.0, nu_lrs=0.01, nu_hrs=0.05, nu_sigma=0.004,
-                 recalibrate=False):
+                 recalibrate=False, timelaw=False):
     gen = (torch.Generator(device="cpu").manual_seed(seed)
            if (sigma > 0 or drift_t > 0) else None)
     convs = [n for n, m in model.named_modules() if isinstance(m, nn.Conv2d)]
@@ -518,7 +606,7 @@ def convert_model(model, block, tile_k, r_sense, vread, scale_mode, device,
                 AnalogConv2d(old, block, tile_k, r_sense, vread, scale_mode,
                              device, mode, sigma, gen, calib_knows_actual,
                              adc_bits, adc_fs, dtype, drift_t, nu_lrs, nu_hrs,
-                             nu_sigma, recalibrate))
+                             nu_sigma, recalibrate, timelaw))
         n_conv += 1
     if verbose:
         extra = (f", sigma={sigma:.0%} "
@@ -528,27 +616,147 @@ def convert_model(model, block, tile_k, r_sense, vread, scale_mode, device,
             extra += f", {adc_bits}-bit ADC"
         if drift_t > 0:
             extra += (f", drift {fmt_time(drift_t)} "
-                      f"({'recalibrated' if recalibrate else 'stale constants'})")
+                      f"({'recalibrated' if recalibrate else 'time-law alpha' if timelaw else 'stale constants'})")
         print(f"  {n_conv} conv layers in '{mode}' mode{extra}, "
               f"{sorted(skip) if skip else 'none'} kept full precision")
     return model
 
 
+def adc_layers(model):
+    """AnalogConv2d layers that actually pass through an ADC."""
+    return [m for m in model.modules()
+            if isinstance(m, AnalogConv2d) and m.adc_bits and m.mode != "ideal"]
+
+
+class _StopForward(Exception):
+    pass
+
+
+def act_layers(model):
+    """AnalogConv2d layers with a quantized activation DAC (any mode)."""
+    return [m for m in model.modules()
+            if isinstance(m, AnalogConv2d) and m.act_bits]
+
+
+@torch.no_grad()
+def calibrate_layers(model, loader, device, headroom=1.0, granularity="tile",
+                     at_deployment=False, fit_adc=True):
+    """Fit and freeze every activation clip and ADC full scale from `loader`."""
+    global _CALIBRATING
+    adc = adc_layers(model) if fit_adc else []
+    act = act_layers(model)
+    todo = {id(m) for m in adc} | {id(m) for m in act}
+    allm = [m for m in model.modules()
+            if isinstance(m, AnalogConv2d) and id(m) in todo]
+    if not allm:
+        return 0
+    _CALIBRATING = True
+    try:
+        if at_deployment:
+            for m in adc:
+                m.set_deployment_state(True)
+        # Execution order, from one batch with every ADC bypassed and every
+        # activation DAC transparent.
+        order = []
+        hooks = [m.register_forward_pre_hook(lambda mod, inp: order.append(mod))
+                 for m in allm]
+        for m in adc:
+            m._adc_bypass = True
+        for m in act:
+            m.act_clip = None
+        x0, _ = next(iter(loader))
+        model(x0.to(device))
+        for h in hooks:
+            h.remove()
+        seen = set()
+        order = [m for m in order if not (id(m) in seen or seen.add(id(m)))]
+        if len(order) != len(allm):
+            raise RuntimeError("some analog layers did not run during calibration")
+
+        def run(hook_fn, pre, m):
+            h = (m.register_forward_pre_hook(hook_fn) if pre
+                 else m.register_forward_hook(hook_fn))
+            try:
+                for x, _ in loader:
+                    try:
+                        model(x.to(device))
+                    except _StopForward:
+                        pass
+            finally:
+                h.remove()
+
+        def take_input(mod, inp):
+            mod.record_act(inp[0])
+            raise _StopForward
+
+        def stop_after(mod, inp, out):
+            raise _StopForward
+
+        adc_ids = {id(m) for m in adc}
+        for m in order:
+            if m.act_bits:
+                m.begin_act_calibration()
+                run(take_input, True, m)
+                m.end_act_calibration()
+            if id(m) in adc_ids:
+                m.begin_adc_fs_calibration()
+                run(stop_after, False, m)
+                m.end_adc_fs_calibration(headroom, granularity)
+        if at_deployment:
+            for m in adc:
+                m.set_deployment_state(False)
+    finally:
+        _CALIBRATING = False
+    return len(order)
+
+
+def calibrate_adc_fs(model, loader, device, headroom=1.0, granularity="tile",
+                     at_deployment=False):
+    """Fit and freeze every ADC full scale (and activation clip) from
+    `loader`. Kept for callers of the earlier API; see calibrate_layers."""
+    return calibrate_layers(model, loader, device, headroom, granularity,
+                            at_deployment, fit_adc=True)
+
+
+def get_adc_fs(model):
+    return [[f.clone() for f in m.adc_fs] for m in adc_layers(model)]
+
+
+def set_adc_fs(model, fs_list):
+    layers = adc_layers(model)
+    if len(layers) != len(fs_list):
+        raise ValueError(f"{len(fs_list)} full scales for {len(layers)} layers")
+    for m, fs in zip(layers, fs_list):
+        m.adc_fs = [f.clone() for f in fs]
+
+
+_CALIB_LOADERS = {}
+
+
+def prepare_adc(model, args, device, at_deployment=False):
+    """Apply the --adc-fs-mode policy to a converted model. Call it after
+    convert_model and before top1."""
+    fit_adc = (getattr(args, "adc_fs_mode", "oracle") != "oracle"
+               and bool(adc_layers(model)))
+    if not fit_adc and not act_layers(model):
+        return
+    key = (args.data_dir, args.adc_fs_calib_images, args.batch_size, args.dataset)
+    if key not in _CALIB_LOADERS:
+        _CALIB_LOADERS[key] = calib_loader(args.data_dir, args.adc_fs_calib_images,
+                                           args.batch_size, args.dataset)
+    calibrate_layers(model, _CALIB_LOADERS[key], device, args.adc_fs_headroom,
+                     args.adc_fs_granularity, at_deployment=at_deployment,
+                     fit_adc=fit_adc)
+
+
 def adc_sweep(ckpt, block, args, device):
     """ADC resolution against tile height -- the interaction that decides
-    whether the tall-tile efficiency win is real.
-
-    Taller columns sum more terms, so the psum dynamic range grows roughly as
-    sqrt(M) for random-sign weights and as M in the worst case, while the
-    quantization step is fixed by the converter. If N bits are enough at M=32
-    but not at M=128, then the energy saved by amortising the ADC over more
-    rows is handed straight back as a demand for more ADC bits -- and since
-    SAR energy grows as 2^N, that trade can easily be a net loss. This sweep
-    is what locates the knee."""
+    whether the tall-tile efficiency win is real."""
     loader, n = cifar_loader(args.data_dir, args.max_images, args.batch_size,
                              args.dataset)
     bits = [int(b) for b in args.adc_sweep.split(",")]
-    print(f"\n=== ADC sweep: {ckpt}, B={block}, {n} images ===")
+    print(f"\n=== ADC sweep: {ckpt}, B={block}, {n} images, "
+          f"full scale: {args.adc_fs_mode} ===")
     rows = []
     for nb in bits + [0]:
         m = build_model(ckpt, args.num_classes, device)
@@ -557,6 +765,7 @@ def adc_sweep(ckpt, block, args, device):
                       skip_first_last=not args.no_skip_first_last,
                       mode="corrected", verbose=False, adc_bits=nb,
                       dtype=DTYPE[args.dtype])
+        prepare_adc(m, args, device)
         acc = top1(m, loader, device)
         del m
         label = f"{nb}-bit" if nb else "exact (no ADC)"
@@ -566,26 +775,7 @@ def adc_sweep(ckpt, block, args, device):
 
 
 def drift_sweep(ckpt, block, args, device):
-    """Does a compile-time calibration go stale?
-
-    Programming scatter is frozen at deployment, so constants computed after
-    it stay correct forever -- which is why the variability sweep came back
-    clean. Drift is different in kind: conductances keep moving, so constants
-    computed once are wrong by a growing amount. This is the remaining
-    mechanism that can break the contribution.
-
-    Four policies at each retention time:
-      raw          no calibration at all, for reference
-      stale        constants from deployment, never refreshed. This is what
-                   the contribution as written actually proposes.
-      recalib      constants recomputed from the drifted conductances, i.e. a
-                   field refresh that re-reads the array. Upper bound on any
-                   calibration policy, and the fallback if `stale` fails.
-      ideal        digital-exact FP2, the accuracy ceiling
-
-    The gap between `stale` and `recalib` is the value of refreshing; the gap
-    between `recalib` and `ideal` is the part of drift no calibration can
-    reach, because it is dispersion rather than a per-column constant."""
+    """Does a compile-time calibration go stale?"""
     loader, n = cifar_loader(args.data_dir, args.max_images, args.batch_size,
                              args.dataset)
     times = [float(t) for t in args.drift.split(",")]
@@ -599,6 +789,7 @@ def drift_sweep(ckpt, block, args, device):
                   skip_first_last=not args.no_skip_first_last, mode="ideal",
                   verbose=False, adc_bits=args.adc_bits,
                   dtype=DTYPE[args.dtype])
+    prepare_adc(base, args, device)       # activation clips, if any
     acc_ideal = top1(base, loader, device)
     del base
     print(f"  FP2 digital-exact ceiling: {acc_ideal:.2f}%")
@@ -606,9 +797,12 @@ def drift_sweep(ckpt, block, args, device):
     rows = []
     for t in times:
         acc = {}
-        for label, mode, recal in (("raw", "analog", False),
-                                   ("stale", "corrected", False),
-                                   ("recalib", "corrected", True)):
+        policies = {"raw": ("analog", False, False),
+                    "stale": ("corrected", False, False),
+                    "recalib": ("corrected", True, False),
+                    "timelaw": ("corrected", False, True)}
+        for label in args.drift_modes.split(","):
+            mode, recal, tl = policies[label]
             runs = []
             for s in range(args.drift_seeds):
                 m = build_model(ckpt, args.num_classes, device)
@@ -619,7 +813,11 @@ def drift_sweep(ckpt, block, args, device):
                               seed=3000 * s + 11, adc_bits=args.adc_bits,
                               dtype=DTYPE[args.dtype], drift_t=t,
                               nu_lrs=args.nu_lrs, nu_hrs=args.nu_hrs,
-                              nu_sigma=args.nu_sigma, recalibrate=recal)
+                              nu_sigma=args.nu_sigma, recalibrate=recal,
+                              timelaw=tl)
+                # ADC references: set at deployment and left alone, unless the
+                # field refresh (recal) re-ranges them with the constants.
+                prepare_adc(m, args, device, at_deployment=not recal)
                 runs.append(top1(m, loader, device))
                 del m
             acc[label] = float(np.mean(runs))
@@ -627,49 +825,39 @@ def drift_sweep(ckpt, block, args, device):
                 acc[label + "_sd"] = float(np.std(runs))
         rows.append(dict(block_size=block, t_seconds=t, t_label=fmt_time(t),
                          acc_ideal=acc_ideal, **acc))
-        print(f"  t={fmt_time(t):>6}  raw {acc['raw']:6.2f}%   "
-              f"stale-calib {acc['stale']:6.2f}%   "
-              f"recalibrated {acc['recalib']:6.2f}%   "
-              f"(ceiling {acc_ideal:.2f}%)")
+        print(f"  t={fmt_time(t):>6}  "
+              + "   ".join(f"{k} {acc[k]:6.2f}%" for k in policies if k in acc)
+              + f"   (ceiling {acc_ideal:.2f}%)")
     return rows
 
 
 def variability_sweep(ckpt, block, args, device):
     """The experiment that decides whether the gain calibration is a real
-    contribution or an artifact of a noiseless model.
-
-    Three curves against sigma:
-      raw          no calibration at all
-      blind        calibration from the NOMINAL programmed conductances, which
-                   is what is actually buildable: the compiler knows what it
-                   asked the array to store, not what the array became
-      write-verify calibration from the ACTUAL conductances, i.e. every cell is
-                   read back after programming and its true value stored. Costs
-                   one measurement per cell and a per-column constant, and it
-                   is the upper bound on what calibration can do.
-
-    If blind calibration holds up at sigma=0.1, the contribution stands as
-    stated. If only write-verify holds up, the contribution becomes 'calibrate
-    from measured conductances', which is a heavier but still reasonable ask.
-    If neither holds up, the tile-height limit is a device-variability limit
-    and the paper's claim has to change."""
+    contribution or an artifact of a noiseless model."""
     loader, n = cifar_loader(args.data_dir, args.max_images, args.batch_size,
                              args.dataset)
     sigmas = [float(s) for s in args.variability.split(",")]
     print(f"\n=== variability sweep: {ckpt}, B={block}, {n} images, "
           f"{args.variability_seeds} seed(s) per point ===")
 
+    # "measured" (alias "wverify", its old name): alpha computed from the
+    # conductances read back from the programmed chip.
+    modes = [{"wverify": "measured"}.get(x.strip(), x.strip())
+             for x in args.variability_modes.split(",")]
     rows = []
     for sigma in sigmas:
         acc = {}
         for label, mode, knows in (("raw", "analog", False),
                                    ("blind", "corrected", False),
-                                   ("wverify", "corrected", True)):
-            if sigma == 0 and label == "wverify":
+                                   ("measured", "corrected", True)):
+            if label not in modes:
+                continue
+            if sigma == 0 and label == "measured" and "blind" in acc:
                 acc[label] = acc.get("blind")     # identical at sigma=0
                 continue
             runs = []
             for s in range(args.variability_seeds):
+                t0 = time.time()
                 m = build_model(ckpt, args.num_classes, device)
                 convert_model(m, block, args.tile_k, args.r_sense, args.vread,
                               args.scale_mode, device,
@@ -677,15 +865,19 @@ def variability_sweep(ckpt, block, args, device):
                               mode=mode, verbose=False, sigma=sigma,
                               seed=1000 * s + 7, calib_knows_actual=knows,
                               adc_bits=args.adc_bits, dtype=DTYPE[args.dtype])
+                prepare_adc(m, args, device)
                 runs.append(top1(m, loader, device))
+                print(f"    sigma={sigma:.0%} {label:7s} seed {s}: {runs[-1]:.2f}%  "
+                      f"({time.time() - t0:.0f}s)", flush=True)
                 del m
             acc[label] = float(np.mean(runs))
             acc[label + "_sd"] = float(np.std(runs)) if len(runs) > 1 else 0.0
         rows.append(dict(block_size=block, sigma=sigma,
                          n_seeds=args.variability_seeds, **acc))
-        print(f"  sigma={sigma:5.1%}  raw {acc['raw']:6.2f}%   "
-              f"blind-calib {acc['blind']:6.2f}%   "
-              f"write-verify {acc.get('wverify', float('nan')):6.2f}%")
+        g = lambda k: acc.get(k, float("nan"))
+        print(f"  sigma={sigma:5.1%}  raw {g('raw'):6.2f}%   "
+              f"blind-calib {g('blind'):6.2f} +/- {g('blind_sd'):.2f}%   "
+              f"measured-alpha {g('measured'):6.2f} +/- {g('measured_sd'):.2f}%")
     return rows
 
 
@@ -734,6 +926,26 @@ def cifar_loader(data_dir, max_images, batch, dataset="cifar10"):
     return torch.utils.data.DataLoader(ds, batch_size=batch, shuffle=False), len(ds)
 
 
+def calib_loader(data_dir, n_images, batch, dataset="cifar10"):
+    """Images that set the ADC full scale. TRAINING split with the test-time
+    transform, so no test image ever influences a converter reference."""
+    if dataset not in DATASETS:
+        raise SystemExit(f"unknown --dataset {dataset!r}; known: {sorted(DATASETS)}")
+    cls_name, mean, std, _ = DATASETS[dataset]
+    tfm = T.Compose([T.ToTensor(), T.Normalize(mean, std)])
+    ds_cls = getattr(torchvision.datasets, cls_name)
+    try:
+        ds = ds_cls(data_dir, train=True, transform=tfm, download=False)
+    except Exception as e:
+        raise SystemExit(f"Could not load the {dataset} TRAINING split from "
+                         f"{data_dir!r} for ADC calibration: {e}\n"
+                         f"Use --adc-fs-mode oracle to skip calibration.")
+    if n_images and n_images < len(ds):
+        idx = list(range(0, len(ds), max(len(ds) // n_images, 1)))[:n_images]
+        ds = torch.utils.data.Subset(ds, idx)
+    return torch.utils.data.DataLoader(ds, batch_size=batch, shuffle=False)
+
+
 @torch.no_grad()
 def top1(model, loader, device):
     correct = total = 0
@@ -745,20 +957,7 @@ def top1(model, loader, device):
 
 
 def eval_one(ckpt, block, args, device):
-    """Three accuracies on identical weights and identical images.
-
-    THE BASELINE MUST BE FP2-DIGITAL, NOT FP32 MASTER WEIGHTS. A QAT
-    checkpoint stores FP32 master weights, but the deployed network is those
-    weights SEEN THROUGH the quantizer -- BatchNorm statistics and the
-    full-precision conv1/fc all adapted to the quantized forward pass during
-    fine-tuning. Evaluating the master weights unquantized therefore measures
-    a network that was never trained and never deployed, and it scores several
-    points BELOW the quantized model (86.2% vs 92.4% at B=32 in the first run
-    of this script, which is what exposed the bug). Charging that gap to the
-    crossbar overstates the analog penalty enormously.
-
-    'ideal' mode below is the same tiled code path with Rsense -> 0, so the
-    baseline and the analog run differ in exactly one thing: the readout."""
+    """Three accuracies on identical weights and identical images."""
     print(f"\n--- {ckpt}  block=tile_m={block} ---")
     loader, n = cifar_loader(args.data_dir, args.max_images, args.batch_size,
                              args.dataset)
@@ -776,6 +975,7 @@ def eval_one(ckpt, block, args, device):
                       args.scale_mode, device,
                       skip_first_last=not args.no_skip_first_last, mode=mode,
                       adc_bits=args.adc_bits, dtype=DTYPE[args.dtype])
+        prepare_adc(m, args, device)
         t0 = time.time()
         acc = top1(m, loader, device)
         print(f"  {label:<38}: {acc:6.2f}%  ({time.time()-t0:.0f}s)")
@@ -842,8 +1042,6 @@ def self_test():
 
     print("\n[1c] Dropping the K-tiling loop changes nothing")
     # Columns share wordlines but no other node, so slicing K must be a no-op.
-    # This is the assumption the 32x speedup rests on, so it is asserted rather
-    # than argued.
     M, K, P = 64, 48, 6
     Wq = torch.tensor(np.random.choice(cb.FP2_LEVELS, size=(M, K)), dtype=torch.float64)
     V = torch.tensor(np.random.uniform(-1, 1, size=(M, P)), dtype=torch.float64)
@@ -1007,10 +1205,355 @@ def self_test():
           f"(nonzero => the crossbar is actually in the path)")
     ok &= 0.001 < rel < 2.0
 
+    print("\n[6] Frozen ADC full scale (calibrate_adc_fs)")
+    torch.manual_seed(1)
+    conv = nn.Conv2d(4, 6, 3, padding=1, bias=False).double()
+    x = torch.rand(2, 4, 5, 5, dtype=torch.float64)
+    ac = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                      scale_mode="e8m0", device=torch.device("cpu"),
+                      mode="corrected", adc_bits=6, dtype=torch.float64)
+    y_oracle = ac(x)                                  # adc_fs None -> batch peak
+    ac.begin_adc_fs_calibration(); ac(x); ac.end_adc_fs_calibration()
+    shape_ok = all(tuple(f.shape) == (ac.T, 1, 1) for f in ac.adc_fs)
+    same = torch.equal(ac(x), y_oracle)
+    print(f"    fs shape {tuple(ac.adc_fs[0].shape)} x{len(ac.adc_fs)} branches "
+          f"(expect ({ac.T}, 1, 1) x2); calibrated on the same batch == oracle: {same}")
+    ok &= shape_ok and same
+    fs0 = [f.clone() for f in ac.adc_fs]
+    y_big = ac(3.0 * x)                               # must clip, not re-range
+    frozen = all(torch.equal(a, b) for a, b in zip(ac.adc_fs, fs0))
+    clipped = not torch.allclose(y_big, 3.0 * y_oracle)
+    print(f"    full scale frozen on new input: {frozen}; 3x input clips: {clipped}")
+    ok &= frozen and clipped
+    ac.begin_adc_fs_calibration(); ac(x); ac.end_adc_fs_calibration(granularity="layer")
+    one_ref = bool(all((f == ac.adc_fs[0].max()).all() for f in ac.adc_fs))
+    print(f"    granularity='layer' gives one reference per layer: {one_ref}")
+    ok &= one_ref
+    ac.begin_adc_fs_calibration(); ac(x); ac.end_adc_fs_calibration(granularity="tile")
+    fs_tile = ac.adc_fs[0].clone()
+    ac.begin_adc_fs_calibration(); ac(x); ac.end_adc_fs_calibration(granularity="bitline")
+    bl_shape = all(tuple(f.shape) == (ac.T, ac.K, 1) for f in ac.adc_fs)
+    bl_below = all(bool((f <= fs_tile + 1e-15).all()) for f in ac.adc_fs)
+    err_tile, err_bl = [], []
+    ref = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                       scale_mode="e8m0", device=torch.device("cpu"),
+                       mode="ideal", dtype=torch.float64)(x)
+    y_bl = ac(x)
+    ac.begin_adc_fs_calibration(); ac(x); ac.end_adc_fs_calibration(granularity="tile")
+    y_tile = ac(x)
+    e_bl = float((y_bl - ref).abs().mean()); e_tile = float((y_tile - ref).abs().mean())
+    print(f"    granularity='bitline': shape (T,K,1) {bl_shape}, never above the "
+          f"tile reference {bl_below}; error {e_bl:.3e} vs tile {e_tile:.3e}")
+    ok &= bl_shape and bl_below and e_bl <= e_tile * 1.0001
+
+    print("\n[7] Drifted array can be ranged from its deployed (t=0) state")
+    gen = torch.Generator(device="cpu").manual_seed(3)
+    ad = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                      scale_mode="e8m0", device=torch.device("cpu"),
+                      mode="corrected", gen=gen, adc_bits=6,
+                      dtype=torch.float64, drift_t=3.15e7, nu_sigma=0.004)
+    s_drift = ad.sum_gp.clone()
+    ad.set_deployment_state(True)
+    moved = not torch.allclose(ad.sum_gp, s_drift)
+    ad.set_deployment_state(False)
+    back = torch.equal(ad.sum_gp, s_drift)
+    print(f"    t=0 conductances differ from drifted: {moved}; restored: {back}")
+    ok &= moved and back
+
+    print("\n[8] Sign-weighted single-ADC readout ('single')")
+    configure(sense="single")
+    try:
+        sc = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                          scale_mode="e8m0", device=torch.device("cpu"),
+                          mode="corrected", adc_bits=0, dtype=torch.float64)
+        sr = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                          scale_mode="e8m0", device=torch.device("cpu"),
+                          mode="analog", adc_bits=0, dtype=torch.float64)
+        y_sc, y_sr = sc(x), sr(x)
+        one_branch = sc.n_branch == 1
+    finally:
+        configure()
+    exact = float((y_sc - ref).abs().max() / ref.abs().max())
+    raw_off = float((y_sr - ref).abs().max() / ref.abs().max())
+    print(f"    one ADC branch: {one_branch}; corrected vs ideal {exact:.2e} "
+          f"(exact); uncorrected vs ideal {raw_off:.2e} (attenuated)")
+    ok &= one_branch and exact < 1e-9 and raw_off > 1e-3
+
+    print("\n[9] configure(r_scale): ideal output unchanged, raw loading drops")
+    configure(r_scale=100.0)
+    try:
+        hi = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                          scale_mode="e8m0", device=torch.device("cpu"),
+                          mode="ideal", dtype=torch.float64)(x)
+        hr = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                          scale_mode="e8m0", device=torch.device("cpu"),
+                          mode="analog", dtype=torch.float64)(x)
+    finally:
+        configure()
+    lo_r = AnalogConv2d(conv, block=8, tile_k=3, r_sense=20.0, vread=0.1,
+                        scale_mode="e8m0", device=torch.device("cpu"),
+                        mode="analog", dtype=torch.float64)(x)
+    inv = float((hi - ref).abs().max() / ref.abs().max())
+    e_hi = float((hr - ref).abs().mean()); e_lo = float((lo_r - ref).abs().mean())
+    print(f"    ideal output at 100x resistance vs 1x: {inv:.2e}; raw error "
+          f"{e_hi:.3e} at 100x vs {e_lo:.3e} at 1x")
+    ok &= inv < 1e-9 and e_hi < e_lo
+
+    print("\n[10] calibrate_adc_fs does not depend on the batch size")
+    torch.manual_seed(5)
+    c1 = nn.Conv2d(3, 8, 3, padding=1, bias=False).double()
+    c2 = nn.Conv2d(8, 8, 3, padding=1, bias=False).double()
+    c3 = nn.Conv2d(8, 6, 3, padding=1, bias=False).double()
+    xs = torch.rand(24, 3, 6, 6, dtype=torch.float64)
+    def net():
+        mk = lambda c: AnalogConv2d(c, block=8, tile_k=4, r_sense=20.0,
+                                    vread=0.1, scale_mode="e8m0",
+                                    device=torch.device("cpu"),
+                                    mode="corrected", adc_bits=6,
+                                    dtype=torch.float64)
+        return nn.Sequential(mk(c1), nn.ReLU(), mk(c2), nn.ReLU(), mk(c3)).eval()
+    fits = []
+    for bs in (1, 5, 24):
+        nt = net()
+        ld = [(xs[i:i + bs], None) for i in range(0, len(xs), bs)]
+        calibrate_adc_fs(nt, ld, torch.device("cpu"))
+        fits.append([f.clone() for m in adc_layers(nt) for f in m.adc_fs])
+    worst = max(float(((a - b).abs() / b.abs()).max())
+                for other in fits[1:] for a, b in zip(fits[0], other))
+    # Layer 1 sees raw images, so its fit must equal its bypassed peak over all
+    # 24 images in one pass.
+    nt = net(); l1 = adc_layers(nt)[0]
+    l1.begin_adc_fs_calibration(); l1(xs); l1.end_adc_fs_calibration()
+    l1_ok = torch.allclose(l1.adc_fs[0], fits[0][0], rtol=1e-12)
+    # Deployment consistency: layer 2 fitted with layer 1 frozen equals the
+    # peak of layer 2 when the whole net runs at test time with only layer 2
+    # bypassed.
+    nt = net(); ls = adc_layers(nt)
+    ld = [(xs[i:i + 5], None) for i in range(0, len(xs), 5)]
+    calibrate_adc_fs(nt, ld, torch.device("cpu"))
+    fs2 = [f.clone() for f in ls[1].adc_fs]
+    ls[1].begin_adc_fs_calibration(); nt(xs); ls[1].end_adc_fs_calibration()
+    l2_ok = all(torch.allclose(a, b, rtol=1e-12) for a, b in zip(fs2, ls[1].adc_fs))
+    print(f"    batch 1 vs 5 vs 24: worst relative fs difference {worst:.1e}; "
+          f"layer 1 = its all-image peak: {l1_ok}; layer 2 fitted on frozen "
+          f"layer 1 inputs: {l2_ok}")
+    ok &= worst < 1e-9 and l1_ok and l2_ok
+
+    print("\n[11] Wire resistance (single readout, full mesh per tile)")
+    try:
+        torch.manual_seed(7)
+        conv = nn.Conv2d(16, 20, 3, padding=1, bias=False).double()
+        x = torch.rand(2, 16, 5, 5, dtype=torch.float64)
+        kw = dict(block=64, tile_k=8, r_sense=835.0, vread=0.1,
+                  scale_mode="e8m0", device=torch.device("cpu"),
+                  dtype=torch.float64)
+        configure(100.0, 0.0, "single")
+        y_lump = AnalogConv2d(conv, mode="analog", **kw)(x)
+        y_ideal = AnalogConv2d(conv, mode="ideal", **kw)(x)
+        y_lc = AnalogConv2d(conv, mode="corrected", **kw)(x)
+        configure(100.0, 0.0, "single", r_wl=1e-9, r_drv=1e-9, r_bl=1e-9)
+        y_mesh0 = AnalogConv2d(conv, mode="analog", **kw)(x)
+        e0 = float((y_mesh0 - y_lump).abs().max() / y_lump.abs().max())
+        configure(100.0, 0.0, "single", r_wl=0.5, r_drv=50.0, r_bl=0.5)
+        y_w = AnalogConv2d(conv, mode="corrected", **kw)(x)
+        configure(100.0, 0.0, "single", r_wl=0.5, r_drv=50.0, r_bl=0.5,
+                  wire_correction="mesh")
+        y_wm = AnalogConv2d(conv, mode="corrected", **kw)(x)
+        rel = lambda y: float((y - y_ideal).abs().mean() / y_ideal.abs().mean())
+        print(f"    near-zero wires == lumped model: {e0:.1e}; corrected error: "
+              f"ideal wires {rel(y_lc):.1e}, wires + loading gain {rel(y_w):.2%}, "
+              f"wires + mesh gain {rel(y_wm):.2%}")
+        ok &= e0 < 1e-4 and rel(y_lc) < 1e-9 and 0 < rel(y_wm) <= rel(y_w)
+        try:
+            configure(1.0, 0.0, "split", r_wl=0.5)
+            split_refused = False
+        except NotImplementedError:
+            split_refused = True
+        print(f"    split readout with wires refused: {split_refused}")
+        ok &= split_refused
+    finally:
+        configure()
+
+    print("\n[12] Activation DAC and stored-alpha bits")
+    try:
+        torch.manual_seed(11)
+        c1 = nn.Conv2d(3, 8, 3, padding=1, bias=False).double()
+        c2 = nn.Conv2d(8, 8, 3, padding=1, bias=False).double()
+        xs = torch.rand(20, 3, 6, 6, dtype=torch.float64)
+        kw = dict(block=16, tile_k=4, r_sense=835.0, vread=0.1,
+                  scale_mode="e8m0", device=torch.device("cpu"),
+                  dtype=torch.float64)
+        def net(mode):
+            return nn.Sequential(AnalogConv2d(c1, mode=mode, adc_bits=6, **kw),
+                                 nn.ReLU(),
+                                 AnalogConv2d(c2, mode=mode, adc_bits=6, **kw)).eval()
+        res = {}
+        for clip in ("max", "99.9"):
+            configure(100.0, 0.0, "single", act_bits=4, act_clip=clip)
+            fits = []
+            for bs in (1, 4, 20):
+                nt = net("corrected")
+                calibrate_layers(nt, [(xs[i:i + bs], None) for i in range(0, 20, bs)],
+                                 torch.device("cpu"))
+                fits.append([m.act_clip for m in act_layers(nt)])
+            res[clip] = max(abs(a - b) / b for f in fits[1:] for a, b in zip(fits[0], f))
+        # Levels: at most 2^4 distinct values on the second layer's input.
+        configure(100.0, 0.0, "single", act_bits=4, act_clip="max")
+        nt = net("ideal")
+        calibrate_layers(nt, [(xs, None)], torch.device("cpu"))
+        l2 = act_layers(nt)[1]
+        seen = {}
+        h = l2.register_forward_pre_hook(lambda m, i: seen.setdefault("x", i[0]))
+        nt(xs); h.remove()
+        cols = F.unfold(seen["x"], 3, padding=1)
+        nlev = int(torch.unique(l2.quantize_act(cols)).numel())
+        try:
+            net("ideal")(xs); unfitted_refused = False
+        except RuntimeError:
+            unfitted_refused = True
+        # Stored alpha: 8 bits stays within 0.5% of float, <= 2^b values.
+        configure(100.0, 0.0, "single")
+        a_f = AnalogConv2d(c2, mode="corrected", **kw).corr_s
+        configure(100.0, 0.0, "single", alpha_bits=4)
+        a_4 = AnalogConv2d(c2, mode="corrected", **kw).corr_s
+        configure(100.0, 0.0, "single", alpha_bits=8)
+        a_8 = AnalogConv2d(c2, mode="corrected", **kw).corr_s
+        e8 = float(((a_8 - a_f).abs() / a_f).max())
+        n4 = int(torch.unique(a_4).numel())
+        print(f"    clip batch-size spread: max {res['max']:.1e}, p99.9 {res['99.9']:.1e}; "
+              f"levels on a 4-bit input: {nlev} (<= 16); unfitted clip refused: "
+              f"{unfitted_refused}; alpha 8-bit max error {e8:.2%}, 4-bit distinct {n4} (<= 16)")
+        ok &= (res["max"] < 1e-12 and res["99.9"] < 1e-12 and nlev <= 16
+               and unfitted_refused and e8 < 5e-3 and n4 <= 16)
+    finally:
+        configure()
+
+    print("\n[13] Time-law alpha(t) under drift (no read-back)")
+    try:
+        configure(100.0, 0.0, "single")
+        torch.manual_seed(13)
+        c2 = nn.Conv2d(8, 8, 3, padding=1, bias=False).double()
+        xs = torch.rand(6, 8, 6, 6, dtype=torch.float64)
+        kw = dict(block=16, tile_k=4, r_sense=835.0, vread=0.1,
+                  scale_mode="e8m0", device=torch.device("cpu"),
+                  dtype=torch.float64)
+        y0 = AnalogConv2d(c2, mode="corrected", **kw)(xs)
+        t = 3.15e7
+        # (a) uniform nu, no spread: exact in the lumped model.
+        dk = dict(drift_t=t, nu_lrs=0.03, nu_hrs=0.03, nu_sigma=0.0,
+                  gen=torch.Generator().manual_seed(1))
+        l_tl = AnalogConv2d(c2, mode="corrected", timelaw=True, **dk, **kw)
+        e_tl = float(((l_tl(xs) - y0).abs().max() / y0.abs().max()))
+        e_st = float(((AnalogConv2d(c2, mode="corrected", **dk, **kw)(xs) - y0)
+                      .abs().max() / y0.abs().max()))
+        # closed form: alpha(t) = (t/t0)^nu + R_s G_col,0
+        a0 = l_tl.corr_s
+        a_t = a0 + l_tl.alpha_shift
+        cf = float(((a_t - (t ** 0.03 + (a0 - 1.0))).abs()).max())
+        # (b) state-dependent nu with spread: better than stale, not exact.
+        def err(**x):
+            g = torch.Generator().manual_seed(2)
+            y = AnalogConv2d(c2, mode="corrected", drift_t=t, nu_lrs=0.01,
+                             nu_hrs=0.05, nu_sigma=0.004, gen=g, **x, **kw)(xs)
+            return float(((y - y0).abs().max() / y0.abs().max()))
+        e2_st, e2_tl, e2_rc = err(), err(timelaw=True), err(recalibrate=True)
+        print(f"    uniform nu: time-law err {e_tl:.1e}, stale err {e_st:.1e}, "
+              f"closed-form mismatch {cf:.1e}; per-state nu + spread: "
+              f"stale {e2_st:.2e}, time-law {e2_tl:.2e}, read-back {e2_rc:.2e}")
+        # (c) read-back gain is unbiased on average under scatter + spread
+        cbx = nn.Conv2d(32, 32, 3, padding=1, bias=False).double()
+        xb = torch.rand(4, 32, 8, 8, dtype=torch.float64)
+        kb = dict(kw, block=128, tile_k=32)
+        yb0 = AnalogConv2d(cbx, mode="ideal", **kb)(xb)
+        gs = []
+        for sd in range(3):
+            yb = AnalogConv2d(cbx, mode="corrected", sigma=0.1, drift_t=t,
+                              nu_sigma=0.008, recalibrate=True,
+                              gen=torch.Generator().manual_seed(50 + sd), **kb)(xb)
+            gs.append(float(((yb * yb0).sum((0, 2, 3)) /
+                             (yb0 * yb0).sum((0, 2, 3))).mean()))
+        g_rb = sum(gs) / len(gs)
+        print(f"    read-back mean channel gain at 1 y, sigma 0.1, sigma_nu 0.008: "
+              f"{g_rb:.4f} (target 1; the old least-squares slope gave ~0.97)")
+        ok &= (e_tl < 1e-9 and e_st > 1e-2 and cf < 1e-12 and e2_tl < e2_st
+               and abs(g_rb - 1.0) < 0.015)
+    finally:
+        configure()
+
     print("\n" + "=" * 60)
     print("SELF-TEST PASSED" if ok else "SELF-TEST FAILED")
     print("=" * 60)
     return 0 if ok else 1
+
+
+def configure_from_args(args):
+    """configure() from the shared CLI flags, and print the device point.
+    bn_baseline.py calls this too, so both scripts model the same chip."""
+    configure(args.r_scale, args.r_access, args.sense, args.r_wl, args.r_drv,
+              args.r_bl, args.wire_workers, args.wire_cache or None,
+              args.wire_correction, args.act_bits, args.act_clip,
+              args.alpha_bits)
+    print(f"device point: R_LRS {R_LRS:.0f}, R_MID {R_MID:.0f}, R_HRS {R_HRS:.0f} "
+          f"ohm, series {R_ACCESS:.0f} ohm, R_s {args.r_sense:g} ohm, "
+          f"sense '{SENSE}', ADC full scale {args.adc_fs_mode}/"
+          f"{args.adc_fs_granularity}")
+    act_txt = ("full precision" if not ACT_BITS else
+               f"{ACT_BITS}-bit DAC, clip "
+               + (ACT_CLIP if ACT_CLIP == "max" else f"{ACT_CLIP:g} percentile"))
+    print(f"activations: {act_txt}   correction factor: "
+          f"{'float' if not ALPHA_BITS else f'{ALPHA_BITS}-bit'}")
+    if WIRE is None:
+        print("wires: ideal (lumped shared-sense model)")
+    else:
+        print(f"wires: R_WL {WIRE['r_wl']:g} ohm/cell, R_DRV {WIRE['r_drv']:g} ohm, "
+              f"R_BL {WIRE['r_bl']:g} ohm/cell, full mesh per tile, "
+              f"{WIRE['correction']} gain, {WIRE['workers']} workers, "
+              f"cache {WIRE['cache'] or 'off'}")
+
+
+def add_device_args(ap):
+    """Device, readout and wire flags shared with bn_baseline.py."""
+    ap.add_argument("--act-bits", type=int, default=0,
+                    help="Activation DAC bits (0 = full precision). Unsigned "
+                         "levels on [0, clip]; applied in every mode, "
+                         "including the digital ceiling.")
+    ap.add_argument("--act-clip", default="max",
+                    help="Activation clip per layer, fitted on the calibration "
+                         "images: 'max' or a percentile such as 99.99.")
+    ap.add_argument("--alpha-bits", type=int, default=0,
+                    help="Bits of the stored correction factor (0 = float); "
+                         "affine per layer.")
+    ap.add_argument("--sense", default="split", choices=["split", "single"],
+                    help="'split' (default): one ADC per bitline, two per "
+                         "column, subtracted digitally. 'single': sign-"
+                         "weighted 2T2R, negative cells driven with -V, both "
+                         "cells on one node, one ADC per column.")
+    ap.add_argument("--r-wl", type=float, default=0.0,
+                    help="Wordline wire resistance per cell pitch, ohm. Any of "
+                         "--r-wl/--r-drv/--r-bl > 0 switches on the full mesh "
+                         "solve (wire_mesh.py). --sense single only.")
+    ap.add_argument("--r-drv", type=float, default=0.0,
+                    help="Wordline driver resistance, ohm.")
+    ap.add_argument("--r-bl", type=float, default=0.0,
+                    help="Bitline wire resistance per cell, ohm.")
+    ap.add_argument("--wire-correction", default="loading",
+                    choices=["loading", "mesh"],
+                    help="Gain per column with wires. loading (default): the "
+                         "paper's 1 + Rs*sum(G), which ignores the wires. "
+                         "mesh: least-squares fit to the compile-time mesh "
+                         "coefficients (needs the wire values, no data).")
+    ap.add_argument("--wire-workers", type=int,
+                    default=max(1, min(8, (os.cpu_count() or 2) - 1)),
+                    help="Processes for the mesh solves (default: CPUs - 1, "
+                         "at most 8; each worker imports torch, ~0.3 GB RAM).")
+    ap.add_argument("--wire-cache", default=os.path.expanduser("~/.cache/fp2_wire"),
+                    help="Directory for cached mesh coefficients ('' = off).")
+    ap.add_argument("--r-scale", type=float, default=1.0,
+                    help="Multiply R_LRS, R_MID and R_HRS (contrast fixed). "
+                         "100 gives R_LRS = 54.3 kohm.")
+    ap.add_argument("--r-access", type=float, default=0.0,
+                    help="Series resistance per cell, ohm (access transistor, "
+                         "linear stand-in).")
 
 
 def main():
@@ -1067,6 +1610,22 @@ def main():
                     help="Quantize each bitline voltage to N bits before the "
                          "gain correction and the differential subtraction. "
                          "0 (default) = exact readout, which is optimistic.")
+    ap.add_argument("--adc-fs-mode", default="calibrated",
+                    choices=["calibrated", "oracle"],
+                    help="How the ADC full scale is set. 'calibrated' (default): "
+                         "fitted on --adc-fs-calib-images TRAINING images, then "
+                         "frozen; test inputs above it clip. 'oracle': the peak "
+                         "of the current test batch, as in runs before "
+                         "2026-11-17 -- optimistic and batch-size dependent.")
+    ap.add_argument("--adc-fs-calib-images", type=int, default=512,
+                    help="Training images used to fit the ADC full scale.")
+    ap.add_argument("--adc-fs-headroom", type=float, default=1.0,
+                    help="Multiply the calibrated full scale by this. >1 trades "
+                         "LSB size for less clipping.")
+    ap.add_argument("--adc-fs-granularity", default="tile",
+                    choices=["tile", "layer", "bitline"],
+                    help="One full-scale reference per tile, or one per layer.")
+    add_device_args(ap)
     ap.add_argument("--adc-sweep", default=None, metavar="N1,N2,...",
                     help="Sweep ADC resolution at each block size, e.g. 4,5,6,8,10. "
                          "Answers whether tall tiles demand more ADC bits and so "
@@ -1076,6 +1635,10 @@ def main():
                          "1,3600,86400,2592000,31536000 for 1s/1h/1d/1mo/1y. "
                          "Runs the conductance-drift sweep.")
     ap.add_argument("--drift-seeds", type=int, default=3)
+    ap.add_argument("--drift-modes", default="raw,stale,recalib,timelaw",
+                    help="Drift policies to run (comma-separated): raw, stale, "
+                         "recalib (read-back refresh), timelaw (predictive "
+                         "alpha(t) from elapsed time, no read-back).")
     ap.add_argument("--drift-sigma", type=float, default=0.1,
                     help="Programming scatter present alongside drift. Drift "
                          "acts on an array that was already imperfectly "
@@ -1090,6 +1653,12 @@ def main():
                     help="Cell-to-cell spread of the drift exponent. THIS is "
                          "the term calibration cannot remove: a uniform drift "
                          "is a known scale factor, a dispersed one is not.")
+    ap.add_argument("--variability-modes", default="raw,blind,measured",
+                    help="Which of raw, blind, measured to run in the "
+                         "variability sweep (comma-separated; 'wverify' is an "
+                         "old alias of 'measured'). measured = per-chip alpha "
+                         "from read-back conductances. Each seed uses the same "
+                         "chip for every mode.")
     ap.add_argument("--variability-seeds", type=int, default=3,
                     help="Independent device instances per sigma. Variability is "
                          "frozen per instance, so one seed is one chip.")
@@ -1102,6 +1671,8 @@ def main():
     if not args.num_classes:
         args.num_classes = DATASETS[args.dataset][3]
         print(f"dataset: {args.dataset} ({args.num_classes} classes)")
+
+    configure_from_args(args)
 
     device = torch.device("cuda" if (args.device in ("auto", "cuda")
                                      and torch.cuda.is_available()) else "cpu")
@@ -1123,24 +1694,26 @@ def main():
             print("\n" + "=" * 84)
             print("DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?")
             print("=" * 84)
-            print(f"{'B':>5}{'t':>8}{'raw %':>9}{'stale %':>10}{'recalib %':>11}"
-                  f"{'ceiling %':>11}{'stale cost':>12}")
+            dm = [k for k in ("raw", "stale", "recalib", "timelaw")
+                  if k in args.drift_modes.split(",")]
+            print(f"{'B':>5}{'t':>8}" + "".join(f"{k + ' %':>11}" for k in dm)
+                  + f"{'ceiling %':>11}")
             print("-" * 84)
             for r in rows:
-                print(f"{r['block_size']:>5}{r['t_label']:>8}{r['raw']:>9.2f}"
-                      f"{r['stale']:>10.2f}{r['recalib']:>11.2f}"
-                      f"{r['acc_ideal']:>11.2f}"
-                      f"{r['stale']-r['acc_ideal']:>+12.2f}")
+                print(f"{r['block_size']:>5}{r['t_label']:>8}"
+                      + "".join(f"{r[k]:>11.2f}" for k in dm)
+                      + f"{r['acc_ideal']:>11.2f}")
             print("-" * 84)
-            worst = min(rows, key=lambda r: r["stale"])
-            gap = worst["recalib"] - worst["stale"]
-            print(f"Worst stale point: B={worst['block_size']}, t={worst['t_label']}, "
-                  f"{worst['stale']:.2f}% vs {worst['acc_ideal']:.2f}% ceiling.")
-            print(f"Refreshing the constants there is worth {gap:+.2f} pts.")
-            print("\nReading: `stale` holding means the calibration is compile-time.")
-            print("Only `recalib` holding means periodic read-back and refresh is")
-            print("required; report the interval. Neither holding means drift rather")
-            print("than the divider limits tile height.")
+            if "stale" in dm:
+                worst = min(rows, key=lambda r: r["stale"])
+                print(f"Worst stale point: B={worst['block_size']}, t={worst['t_label']}, "
+                      f"{worst['stale']:.2f}% vs {worst['acc_ideal']:.2f}% ceiling.")
+                for k in ("recalib", "timelaw"):
+                    if k in dm:
+                        print(f"  {k} at that point: {worst[k]-worst['stale']:+.2f} pts.")
+            print("\n`stale` holding   -> calibration is compile-time.")
+            print("only `recalib`    -> periodic read-back and refresh needed.")
+            print("neither holding   -> drift, not the divider, limits tile height.")
     elif args.adc_sweep:
         blocks = ([int(b) for b in args.sweep.split(",")] if args.sweep
                   else [args.block_size])
@@ -1190,21 +1763,23 @@ def main():
             print("\n" + "=" * 78)
             print("DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?")
             print("=" * 78)
-            print(f"{'B':>5}{'sigma':>8}{'raw %':>9}{'blind %':>10}{'w-verify %':>12}")
+            print(f"{'B':>5}{'sigma':>8}{'raw %':>9}{'blind %':>10}{'meas-a %':>12}")
             print("-" * 78)
             for r in rows:
-                print(f"{r['block_size']:>5}{r['sigma']:>8.1%}{r['raw']:>9.2f}"
-                      f"{r['blind']:>10.2f}{r.get('wverify', float('nan')):>12.2f}")
+                print(f"{r['block_size']:>5}{r['sigma']:>8.1%}"
+                      f"{r.get('raw', float('nan')):>9.2f}"
+                      f"{r.get('blind', float('nan')):>10.2f}"
+                      f"{r.get('measured', float('nan')):>12.2f}")
             print("-" * 78)
             base = [r for r in rows if r["sigma"] == 0]
             worst = [r for r in rows if r["sigma"] == max(x["sigma"] for x in rows)]
-            if base and worst:
+            if base and worst and "blind" in base[0] and "blind" in worst[0]:
                 d = worst[0]["blind"] - base[0]["blind"]
                 print(f"Blind calibration loses {abs(d):.2f} pts going from "
                       f"sigma=0 to sigma={worst[0]['sigma']:.0%}.")
                 print("Under a few points: the contribution stands as written -- the "
                       "correction is\ncomputable at compile time from the programmed "
-                      "targets alone.\nLarger, but write-verify holds: the contribution "
+                      "targets alone.\nLarger, but measured-alpha holds: the contribution "
                       "becomes 'calibrate from measured\nconductances', which costs a "
                       "read-back per cell.\nNeither holds: tile height is limited by "
                       "device variability, not by the divider,\nand that is the paper "
@@ -1268,7 +1843,7 @@ def main():
     if args.out_csv and rows:
         with open(args.out_csv, "w", newline="") as f:
             # Union of keys across all rows, not rows[0]'s: the sigma=0 row of
-            # a variability sweep skips the write-verify branch (it is
+            # a variability sweep skips the measured-alpha branch (it is
             # identical to blind calibration there) and so carries fewer
             # columns. restval fills the gaps rather than raising.
             cols, seen = [], set()

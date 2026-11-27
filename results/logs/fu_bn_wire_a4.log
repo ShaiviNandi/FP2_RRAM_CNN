@@ -1,0 +1,35 @@
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.10%   raw 80.73%   BN-recal 90.20%   per-column 91.99%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.36%   raw 57.73%   BN-recal 89.41%   per-column 92.17%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.40%   raw 12.29%   BN-recal 88.96%   per-column 92.05%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.12%   raw 10.00%   BN-recal 88.23%   per-column 90.05%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.10    80.73      90.20     91.99     -1.90         -0.11
+   64    92.36    57.73      89.41     92.17     -2.95         -0.19
+  128    92.40    12.29      88.96     92.05     -3.44         -0.35
+  256    92.12    10.00      88.23     90.05     -3.89         -2.07
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 3.89 pts, per-column 2.07 pts.
+BN gap averages 2.42 pts at B<128 and 3.67 pts at B>=128.
+BN recalibration degrades with tile height, as predicted: a
+per-channel scalar cannot represent per-column variation in
+G_col, and that variation grows with M. The per-column
+correction is exact and flat in M. The distinction holds.
+
+Wrote results/csv/fu_bn_wire_a4.csv

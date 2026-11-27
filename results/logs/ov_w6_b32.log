@@ -1,0 +1,65 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b32.pth, B=32, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 91.89%  (155s)
+    sigma=5% blind   seed 1: 92.15%  (154s)
+    sigma=5% blind   seed 2: 92.07%  (154s)
+    sigma=5% blind   seed 3: 92.09%  (154s)
+    sigma=5% blind   seed 4: 92.15%  (154s)
+    sigma=5% measured seed 0: 91.89%  (154s)
+    sigma=5% measured seed 1: 92.09%  (154s)
+    sigma=5% measured seed 2: 92.10%  (154s)
+    sigma=5% measured seed 3: 92.04%  (154s)
+    sigma=5% measured seed 4: 92.16%  (154s)
+  sigma= 5.0%  raw    nan%   blind-calib  92.07 +/- 0.10%   measured-alpha  92.06 +/- 0.09%
+    sigma=10% blind   seed 0: 91.76%  (154s)
+    sigma=10% blind   seed 1: 91.72%  (154s)
+    sigma=10% blind   seed 2: 91.67%  (154s)
+    sigma=10% blind   seed 3: 91.89%  (154s)
+    sigma=10% blind   seed 4: 91.88%  (154s)
+    sigma=10% measured seed 0: 91.78%  (154s)
+    sigma=10% measured seed 1: 91.82%  (154s)
+    sigma=10% measured seed 2: 91.66%  (154s)
+    sigma=10% measured seed 3: 91.92%  (154s)
+    sigma=10% measured seed 4: 92.04%  (154s)
+  sigma=10.0%  raw    nan%   blind-calib  91.78 +/- 0.09%   measured-alpha  91.84 +/- 0.13%
+    sigma=15% blind   seed 0: 91.24%  (154s)
+    sigma=15% blind   seed 1: 91.54%  (154s)
+    sigma=15% blind   seed 2: 91.46%  (154s)
+    sigma=15% blind   seed 3: 91.52%  (152s)
+    sigma=15% blind   seed 4: 91.84%  (154s)
+    sigma=15% measured seed 0: 91.16%  (154s)
+    sigma=15% measured seed 1: 91.48%  (154s)
+    sigma=15% measured seed 2: 91.48%  (154s)
+    sigma=15% measured seed 3: 91.69%  (154s)
+    sigma=15% measured seed 4: 91.86%  (154s)
+  sigma=15.0%  raw    nan%   blind-calib  91.52 +/- 0.19%   measured-alpha  91.53 +/- 0.24%
+    sigma=20% blind   seed 0: 90.93%  (154s)
+    sigma=20% blind   seed 1: 91.11%  (154s)
+    sigma=20% blind   seed 2: 91.11%  (154s)
+    sigma=20% blind   seed 3: 91.32%  (154s)
+    sigma=20% blind   seed 4: 91.07%  (154s)
+    sigma=20% measured seed 0: 90.87%  (154s)
+    sigma=20% measured seed 1: 91.06%  (154s)
+    sigma=20% measured seed 2: 91.02%  (154s)
+    sigma=20% measured seed 3: 91.24%  (154s)
+    sigma=20% measured seed 4: 91.36%  (154s)
+  sigma=20.0%  raw    nan%   blind-calib  91.11 +/- 0.12%   measured-alpha  91.11 +/- 0.17%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %    meas-a %
+------------------------------------------------------------------------------
+   32    5.0%      nan     92.07       92.06
+   32   10.0%      nan     91.78       91.84
+   32   15.0%      nan     91.52       91.53
+   32   20.0%      nan     91.11       91.11
+------------------------------------------------------------------------------
+
+Wrote results/csv/ov_w6_b32.csv

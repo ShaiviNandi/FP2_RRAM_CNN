@@ -1,25 +1,8 @@
 #!/usr/bin/env python3
-"""
-Golden reference model for the FP2-E1M0 -> ReRAM crossbar MAC.
-
-Independently (i.e. not by re-running the RTL or the Verilog-A model)
-computes what the crossbar current *should* be for a given stream of
-FP2-E1M0-encoded weights, so it can be diffed against:
-  - the RTL's registered Dir/Mag DAC control outputs (dac_stimulus.txt), and
-  - ngspice's simulated branch currents (results.txt)
-
-This is deliberately a simple, auditable resistor-network calculation, not
-a re-derivation of the Stanford compact model's physics -- it treats each
-ReRAM cell as a fixed two-state resistor (HRS/LRS) selected by the decoded
-magnitude bits, which is the right level of fidelity for checking "did the
-digital decode + crossbar wiring behave as intended", not for validating
-the analog model's own accuracy (that's what the .va model itself is for).
+"""Golden reference model for the FP2-E1M0 -> ReRAM crossbar MAC.
 
 Usage:
-    python3 golden_mac_reference.py dac_stimulus.txt \
-        --r-hrs 100e3 --r-lrs 1e3 --vhigh 1.2 \
-        --results results.txt --tolerance 0.15
-"""
+    python3 golden_mac_reference.py dac_stimulus.txt         --r-hrs 100e3 --r-lrs 1e3 --vhigh 1.2         --results results.txt --tolerance 0.15"""
 import argparse
 import sys
 
@@ -46,15 +29,11 @@ def parse_dac_stimulus(path):
 
 def decode_weight(dir_bit, mag1_bit, mag0_bit):
     """FP2-E1M0 magnitude decode, matching fp2_unpacker.v's combinational
-    equations independently re-derived (NOT copy-pasted from the RTL):
-        mag1_bit & mag0_bit both 0  -> weight magnitude 0   (cell = HRS)
-        mag1_bit=1                  -> weight magnitude 1.0 (cell = LRS)
-        mag0_bit=1                  -> weight magnitude 0.5 (cell = mid-R,
-                                        approximated here as LRS for a
-                                        two-state resistor model -- see
-                                        --r-mid for a 3rd state)
-    Returns (signed_weight, cell_is_conducting)
-    """
+    equations independently re-derived (NOT copy-pasted from the RTL): mag1_bit
+    & mag0_bit both 0 -> weight magnitude 0 (cell = HRS) mag1_bit=1 -> weight
+    magnitude 1.0 (cell = LRS) mag0_bit=1 -> weight magnitude 0.5 (cell =
+    mid-R, approximated here as LRS for a two-state resistor model -- see
+    --r-mid for a 3rd state) Returns (signed_weight, cell_is_conducting)"""
     if not mag1_bit and not mag0_bit:
         return 0.0, False
     magnitude = 1.0 if mag1_bit else 0.5
@@ -137,11 +116,10 @@ def main():
         print("thermal effects, switching transients) -- expect close agreement")
         print("only once the ngspice transient has settled after each stimulus")
         print("edge, not at the edges themselves. Use --tolerance to loosen/tighten.")
-        # This intentionally does not attempt automatic time-alignment between
-        # the digital-domain vectors (ns-scale, one per clock) and the analog
-        # transient's much finer timestep -- that alignment is specific to
-        # the actual PWL edge placement and should be done deliberately,
-        # not guessed at here.
+        # No automatic time-alignment between the digital vectors (ns-scale,
+        # one per clock) and the finer analog transient timestep: that
+        # alignment depends on the actual PWL edge placement and is left to
+        # the caller.
 
 
 if __name__ == "__main__":

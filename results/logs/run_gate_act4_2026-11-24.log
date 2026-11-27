@@ -1,0 +1,23 @@
+=== 4-bit activations, clip max  20:24
+activations: 4-bit DAC, clip max   correction factor: float
+  FP2 digital-exact (baseline)          :  91.85%  (19s)
+  ANALOG raw readout                    :  15.00%  (29s)
+  ANALOG + per-column gain calibration  :  91.41%  (31s)
+=== 4-bit activations, clip 99.99  20:26
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: float
+  FP2 digital-exact (baseline)          :  92.40%  (19s)
+  ANALOG raw readout                    :  14.05%  (29s)
+  ANALOG + per-column gain calibration  :  92.34%  (31s)
+=== 4-bit activations, clip 99.9  20:29
+activations: 4-bit DAC, clip 99.9 percentile   correction factor: float
+  FP2 digital-exact (baseline)          :  91.90%  (21s)
+  ANALOG raw readout                    :  12.41%  (29s)
+  ANALOG + per-column gain calibration  :  91.60%  (32s)
+
+clip     ceiling(act4)  calibrated(act4)  loss vs 92.72
+   max          91.85             91.41          +1.31
+ 99.99          92.40             92.34          +0.38
+  99.9          91.90             91.60          +1.12
+
+best clip: 99.99  (92.34%, loss 0.38 pt)
+PASS -> results/act_choice.txt written. Run run_overnight_2026-11-24.sh.

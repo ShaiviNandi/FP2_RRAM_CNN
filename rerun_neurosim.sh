@@ -3,23 +3,13 @@
 # rerun_neurosim.sh
 # =============================================================================
 # Regenerate every artefact that depends on NeuroSim's hardware model.
-#
-# SCOPE
 # -----
 # NeuroSim's hardware ADC resolution comes from `levelOutput` in Param.cpp, not
-# from the Python --ADCprecision flag. Changing levelOutput invalidates every
-# NeuroSim-derived number and nothing else.
-#
-# Unaffected, because they use the local simulator and its own ADC model:
-#   accuracy sweeps, ADC-bit sweep, variability, drift, wire parasitics,
+# from the Python --ADCprecision flag.
 #   BatchNorm baseline, R_sense sweep, R_LRS accuracy columns, hw_model.py,
 #   vonneumann_baseline.py
-#
-# Affected:
-#   cmp_fp2.csv, cmp_mram.csv, rram_ron_*.csv, the NeuroSim columns of
 #   rlrs_tradeoff.csv, threeway*.csv (derived from cmp_fp2.csv), and the
 #   tile-height logs
-#
 # USAGE
 #   bash rerun_neurosim.sh --check     # one run, confirm levelOutput is live
 #   bash rerun_neurosim.sh             # full regeneration
@@ -41,8 +31,6 @@ echo
 
 if [ "${1:-}" = "--check" ]; then
     # Confirm the parameter is live before spending an hour on the rest.
-    # If ADC area does not move between two levelOutput values, the hardware
-    # resolution is set somewhere else and the rest of this script is pointless.
     echo "Single run at 128 rows, compared against the 5-bit reference of"
     echo "2.054 mm2 of ADC area."
     python3 neurosim_compare.py --cells rram --subarray 128 --adc-bits "$bits" \
@@ -94,7 +82,7 @@ for R in 6000 20000 50000 100000; do
         --wl-weight 2 --out-csv "rram_ron_${R}.csv"
 done
 
-# 5. Derived tables. No simulation, seconds.
+# 5. Derived tables.
 python3 vonneumann_baseline.py --horowitz --reuse-sweep 1,2,5,10,100,1000 \
     --neurosim-csv cmp_fp2.csv --out-csv threeway_cited.csv \
     2>&1 | tee logs/rerun_threeway.log

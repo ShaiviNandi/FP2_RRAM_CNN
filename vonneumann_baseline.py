@@ -1,46 +1,15 @@
 #!/usr/bin/env python3
-"""
-vonneumann_baseline.py
-The missing third column: a conventional digital accelerator that fetches
-weights and multiplies them, against the two compute-in-memory designs.
+"""vonneumann_baseline.py
+Digital von Neumann baseline: a MAC array that fetches weights from an
+on-chip SRAM buffer, refilled from DRAM when the working set does not fit.
 
-Why this column is necessary:
-Both NeuroSim columns are compute-in-memory. `memcelltype = 1` selects
-SRAM-based CIM, not a von Neumann machine, so both designs already perform the
-multiply-accumulate inside the array and neither pays to move weights. The
-O(1)-MAC advantage is present in both and therefore cancels, leaving only the
-device difference.
-
-The SRAM CIM column is therefore a strong baseline rather than a weak one, and
-comparing against it alone hides the advantage that motivates in-memory
-computing.
-
-This model supplies the baseline that makes the advantage visible: a digital
-MAC array reading weights from an on-chip SRAM buffer, refilled from DRAM
-whenever the working set does not fit.
-
-What is modelled:
-Per MAC:
-    compute       one multiply-accumulate in a digital datapath
-    weight fetch  bits_per_weight / weight_reuse, read from SRAM
-    DRAM traffic  the fraction of weights that miss the on-chip buffer
-
-Weight reuse is the parameter that decides the whole comparison and is stated
-rather than assumed. A well-blocked batched convolution reuses each weight
-thousands of times and the fetch term nearly vanishes. Batch-1 inference on
-fully-connected and 1x1 layers reuses each weight ONCE, which is the regime
-in-memory computing exists for. Both ends are reported.
-
-What is not modelled:
-Control logic, instruction fetch, pipeline registers, clock distribution. The
-digital baseline is therefore OPTIMISTIC -- a real accelerator would do worse,
-so the advantage computed here is a lower bound. Stated so the comparison
-cannot be accused of strawmanning the baseline.
+Not modelled: control logic, instruction fetch, pipeline registers, clock
+distribution. The baseline is therefore optimistic and the computed advantage
+is a lower bound.
 
 Usage:
     python3 vonneumann_baseline.py --self-test
-    python3 vonneumann_baseline.py --reuse-sweep 1,10,100,1000         --neurosim-csv cmp_fp2.csv --out-csv threeway.csv
-"""
+    python3 vonneumann_baseline.py --reuse-sweep 1,10,100,1000         --neurosim-csv cmp_fp2.csv --out-csv threeway.csv"""
 import argparse
 import csv
 import os
@@ -71,12 +40,9 @@ A = {
     # Retention leakage, 65 nm, no node scaling required.
     #   N. Verma, A. P. Chandrakasan, "A 256 kb 65 nm 8T Subthreshold SRAM
     #   Employing Sense-Amplifier Redundancy", IEEE JSSC 43(1), 141-149, 2008.
-    # Measured 2.2 uW over 256 kb at 350 mV = 8.39 pW/bit. The same paper puts
-    # leakage power at >=10x higher when V_DD rises from 0.3 V to 1 V, giving
-    # >=84 pW/bit at 1.0 V and more at 1.2 V.
-    # The cited cell is 8T; a 6T cell leaks less, so this is conservative.
-    # Sub-0.5 V advanced-node figures (5.34 pW/bit at 14 nm, 12 pW/bit at
-    # 22 nm) are not comparable at 65 nm 1.2 V.
+    # Measured 2.2 uW over 256 kb at 350 mV = 8.39 pW/bit. Sub-0.5 V
+    # advanced-node figures (5.34 pW/bit at 14 nm, 12 pW/bit at 22 nm) are not
+    # comparable at 65 nm 1.2 V.
     "SRAM_LEAK_PW_PER_BIT": 120.0,
 
     # DRAM access energy per bit.
@@ -112,44 +78,39 @@ A = {
 # by (65/45) for capacitance and (1.2/0.9)^2 for supply gives 2.57x -> 0.59 pJ
 # at 65 nm 1.2 V.
 #
-# SRAM read. Horowitz's figures are for a processor cache, which carries tag
-# lookup, tag comparison, way selection, decode and the return path to the
-# core; a directly-addressed scratchpad pays none of these, so the 1 MB figure
-# of 1.563 pJ/bit bounds a 4 MB scratchpad from above rather than describing
-# it. Three sources, two of them SRAM macros, scaled to 65 nm 1.2 V:
+# SRAM read. Horowitz's figures are processor caches, which include tag
+# lookup and comparison, way selection, decode and the return path to the
+# core. A directly addressed scratchpad pays none of these, so the 1 MB
+# figure of 1.563 pJ/bit is an upper bound on a 4 MB scratchpad, not a
+# description of one. Three sources, two of them SRAM macros, at 65 nm 1.2 V:
 #
 #   Horowitz 32 KB cache, 45 nm 0.9 V    20 pJ / 64 b  -> 0.313 (unscaled)
 #   22 nm SRAM, 0.5 V, JSSC 2025        ~20.5 fJ/bit   -> 0.349
 #   14 nm FinFET FVS SRAM, 0.5 V         24.6 fJ/bit   -> 0.658
 #
-# The 22 nm entry is derived rather than quoted: that paper reports
-# 10 aJ/total-bit, defined as macro energy over full 256 Kb capacity "to
-# reflect the leakage effect of un-accessed banks", not energy per bit read.
-# Its array is 8 banks x 2 x (128 x 128), so a 128-bit access gives
-# 10 aJ x 262144 / 128 = 20.5 fJ per accessed bit. Access width is inferred
-# from geometry; treat as approximate.
+# The 22 nm entry is derived, not quoted. That paper reports 10 aJ/total-bit,
+# defined as macro energy over the full 256 Kb capacity "to reflect the
+# leakage effect of un-accessed banks". Its array is 8 banks x 2 x (128x128),
+# so a 128-bit access gives 10 aJ x 262144 / 128 = 20.5 fJ per accessed bit.
+# Access width is inferred from geometry, so the entry is approximate.
 #
-# Converged range at 65 nm 1.2 V is 0.3-0.7 pJ/bit. The value set below sits at
+# Converged range at 65 nm 1.2 V is 0.3-0.7 pJ/bit; the value below sits at
 # the optimistic edge. Sweep with --sram-read-pj-per-bit.
 #
-# Sensitivity. As reuse grows the fetch term vanishes and TOPS/W tends to
-# 2/mac_pj, independent of SRAM read energy. The asymptote is therefore set by
-# the MAC constant alone:
-#
+# Sensitivity: as reuse grows the fetch term vanishes and TOPS/W tends to
+# 2/mac_pj, so the asymptote depends on the MAC constant alone.
 #   FP2 MAC 0.030 pJ -> 66.67 TOPS/W -> ReRAM CIM at 0.98x
 #   FP2 MAC 0.077 pJ -> 25.97 TOPS/W -> ReRAM CIM at 2.53x
+# SRAM read energy moves only the low-reuse end, where CIM leads by 6x-105x.
 #
-# SRAM read energy moves only the low-reuse end, where CIM leads by 6x to 105x
-# across the full plausible range.
-#
-# Cache energy is left unscaled at 45 nm on purpose. Scaling to 65 nm would
-# raise it a further 2.57x; leaving it low keeps the baseline optimistic.
+# Cache energy is left unscaled at 45 nm. Scaling to 65 nm would raise it a
+# further 2.57x, so leaving it low keeps the baseline optimistic.
 HOROWITZ = {
     "MAC_PJ_INT8": 0.23 * (65.0 / 45.0) * (1.2 / 0.9) ** 2,   # 0.591 pJ
-    # No 2-bit entry exists in the figure. A 2-bit multiply is a select and a
-    # negate, so the accumulator dominates; an accumulator wide enough for a
-    # 32-element block is nearer the 8-bit add at 0.03 pJ than the 32-bit add
-    # at 0.1 pJ. Taken as the 8-bit add, scaled -- the generous reading.
+    # The figure has no 2-bit entry. A 2-bit multiply is a select and a negate,
+    # so the accumulator dominates; one wide enough for a 32-element block is
+    # nearer the 8-bit add (0.03 pJ) than the 32-bit add (0.1 pJ). Taken as
+    # the 8-bit add, scaled.
     "MAC_PJ_FP2": 0.03 * (65.0 / 45.0) * (1.2 / 0.9) ** 2,    # 0.077 pJ
     "MAC_PJ_INT4": 0.09 * (65.0 / 45.0) * (1.2 / 0.9) ** 2,
     # 32 KB cache, 20 pJ per 64-bit access, unscaled 45 nm figure.
@@ -165,12 +126,7 @@ def um2_per_f2():
 # =============================================================================
 def von_neumann(n_weights, bits_per_weight, n_macs, weight_reuse,
                 buffer_mb, n_mac_units, mac_pj, mac_area_um2):
-    """Energy and area for a conventional fetch-and-multiply accelerator.
-
-    weight_reuse is MACs served per weight fetched. The fetch term scales as
-    1/reuse, which is the entire reason in-memory compute wins at reuse 1 and
-    barely wins at reuse 1000.
-    """
+    """Energy and area for a conventional fetch-and-multiply accelerator."""
     weight_bits = n_weights * bits_per_weight
     buffer_bits = buffer_mb * 8e6
 
@@ -181,8 +137,7 @@ def von_neumann(n_weights, bits_per_weight, n_macs, weight_reuse,
     fetches = n_macs / max(weight_reuse, 1e-9)
     e_sram_pj = fetches * bits_per_weight * A["SRAM_READ_PJ_PER_BIT"]
 
-    # DRAM refill for whatever does not fit on chip. Each resident weight is
-    # brought in once per pass over the network.
+    # DRAM refill for whatever does not fit on chip.
     miss_frac = max(0.0, 1.0 - buffer_bits / weight_bits)
     passes = n_macs / max(n_weights * weight_reuse, 1e-9)
     e_dram_pj = weight_bits * miss_frac * passes * A["DRAM_PJ_PER_BIT"]

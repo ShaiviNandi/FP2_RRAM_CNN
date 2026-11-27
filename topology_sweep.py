@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Sweep array size (M and K) for both 1T1R and 2T2R topologies and plot the
+"""Sweep array size (M and K) for both 1T1R and 2T2R topologies and plot the
 resulting error, presenting the real tradeoff in one place instead of
 picking topology and size separately.
 
@@ -10,21 +9,8 @@ includes shared-Rsense loading -- and for 1T1R, the sign-loss limitation
 since negative weights are physically unrepresentable), recover it into
 the same units as the true digital dot product, and report:
 
-    relative error % = 100 * sum(|analog - digital|) / sum(|digital|)
-
-aggregated across all K columns of one array, then averaged across
---seeds independent random weight matrices (a single random matrix can
-have an unlucky sign distribution, especially for 1T1R where sign-loss
-dominates -- averaging smooths that out into a stable curve).
-
-Produces three panels:
-    1. Error vs M (fixed K)      -- the main accuracy-vs-size tradeoff
-    2. Error vs K (fixed M)      -- sanity check that K doesn't matter
-    3. Physical cell count vs M  -- the real area cost of each choice
-
 Usage:
-    python3 topology_sweep.py --k-fixed 8 --m-fixed 8 --seeds 5
-"""
+    python3 topology_sweep.py --k-fixed 8 --m-fixed 8 --seeds 5"""
 import argparse
 import statistics
 

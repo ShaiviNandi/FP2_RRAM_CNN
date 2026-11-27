@@ -1,0 +1,2 @@
+checkpoint,block_size,n_images,acc_ideal,acc_analog,acc_corrected,analog_cost_pts,corrected_cost_pts,recovered_pts
+python/qat_b128.pth,128,10000,92.81,14.66,92.72,-78.15,-0.09000000000000341,78.06

@@ -1,0 +1,16 @@
+dataset: cifar10 (10 classes)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 8-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.42%  (26s)
+  19 conv layers in 'analog' mode, 8-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  78.69%  (128s)
+  19 conv layers in 'corrected' mode, 8-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.53%  (142s)
+  raw analog cost                       : -13.73 pts
+  after gain calibration                :  +0.11 pts (recovered +13.84)
+
+Wrote results/csv/acc_b32_8bit_calibrated.csv

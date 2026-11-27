@@ -1,0 +1,35 @@
+/mnt/c/Users/shaiv/OneDrive - iiit-b/Desktop/IIITB/Projects/CiM/FP2_RRAM_CNN/qat_finetune_fp2.py:573: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  losses.append(float(loss))
+=== qat_finetune_fp2.py self-test ===
+
+[1] FP2 level agreement with crossbar_array_test.quantize_to_fp2
+    reference: crossbar_array_test   mismatches (excluding exact ties): 0
+    unique output levels: [-1.0, -0.5, -0.0, 0.5, 1.0]
+
+[2] Per-block scaling independence
+    small-magnitude block survives quantization: True (max |wq| = 2.69e-03)
+    scale tensor shape (2, 2) (expect [2, 2] = 2 ch x 2 blocks)
+    block scales: [[0.0022069124970585108, 29.77596092224121], [0.002688290551304817, 24.213502883911133]]
+
+[3] 8-bit E8M0 shared scale never clips the block max
+    scale_mode=none   max |w/scale| = 1.000000  (must be <= 1)
+    scale_mode=e8m0   max |w/scale| = 0.942138  (must be <= 1)
+    scale_mode=fp8    max |w/scale| = 0.999657  (must be <= 1)
+
+[4] Straight-through gradient
+    grad all-ones: True  (identity STE => d wq/d w := 1)
+    forward output is quantized, not passthrough: True
+
+[5] End-to-end QAT step on random data (loss must decrease)
+FP2 quantizer attached to 1 layers (block=32, scale=e8m0); kept full-precision: ['0', '8']
+    loss: 1.4399 -> 1.2140
+    decreased: True
+    after QAT: FP2 cell utilization 60.6%, quantization residual 37.3% of ||W||
+
+[6] Master weights adapted to the quantizer
+    quantized layers in test net: 1
+
+============================================================
+SELF-TEST PASSED
+============================================================

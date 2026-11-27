@@ -1,25 +1,11 @@
 #!/usr/bin/env python3
-"""
-ReRAM RESET-pulse calibration sweep -- WITH the 1T1R select switch in series.
+"""ReRAM RESET-pulse calibration sweep -- WITH the 1T1R select switch in series.
 
-WHY this EXISTS: the original calibration_sweep.py characterized each pulse
-(width, voltage) against a bare 20-ohm write-path resistor. column_mac_test.py
-later confirmed (2026-07 session) that with the select switch (Ron=1ohm) in
-the loop, the previously-calibrated 143ns/-1.5V "intermediate" pulse instead
-saturates the cell to near-HRS (~218.6kohm, same as the 200ns pulse) instead
-of landing at the intended ~1095.6ohm. Root cause: this device's switching
-kinetics are exponentially sensitive to the voltage actually reaching the
-cell (sinh() drive term), and the 143ns point already sat right at a steep
-threshold in the bare-resistor sweep (185ns->46.8kohm, 190ns->218.6kohm) --
-adding even 1 extra ohm of series impedance (Ron) was enough to push it
-over that cliff.
-
-WHAT'S DIFFERENT HERE: identical sweep methodology to calibration_sweep.py,
-except the write/read path now goes cell -> select switch (Ron=1, Roff=1e12,
-same .model selmod SW(...) used in column_mac_test.py, always held closed
-via Vsel) -> series resistor -> ground. This makes the calibration table
-match the ACTUAL circuit topology used during real column programming, not
-an idealized bare-resistor stand-in.
+Root cause: this device's switching kinetics are exponentially sensitive to the
+voltage actually reaching the cell (sinh() drive term), and the 143ns point
+already sat right at a steep threshold in the bare-resistor sweep
+(185ns->46.8kohm, 190ns->218.6kohm) -- adding even 1 extra ohm of series
+impedance (Ron) was enough to push it over that cliff.
 
 WHAT this does not MODEL: same caveats as the original script -- no thermal
 accumulation across repeated pulses, no automatic write-verify search. Also
@@ -28,12 +14,9 @@ characterization step); this isolates just the switch-Ron effect on a
 single cell.
 
 Usage:
-    python3 calibration_sweep_with_switch.py --osdi rram_v_1_0_0.osdi \
-        --widths 100 110 120 130 143 150 160 170 180 \
-        --voltages -1.5
+    python3 calibration_sweep_with_switch.py --osdi rram_v_1_0_0.osdi         --widths 100 110 120 130 143 150 160 170 180         --voltages -1.5
 
-Requires: ngspice (built with OSDI support) on PATH, or pass --ngspice-bin.
-"""
+Requires: ngspice (built with OSDI support) on PATH, or pass --ngspice-bin."""
 import argparse
 import subprocess
 import sys
@@ -217,9 +200,6 @@ def main():
                 print(f"{width:10.1f} {voltage:8.2f}  WARNING: read current ~0, cell may be in extreme HRS or sim diverged")
                 continue
 
-            # Subtract both the series resistor AND the switch Ron to
-            # isolate the cell's own resistance -- this is the key
-            # difference vs. the bare-resistor script.
             r_cell = abs(args.vread / i_read) - args.r_program - args.r_on
 
             ratio = r_cell / r_lrs_ref

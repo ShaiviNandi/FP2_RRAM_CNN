@@ -1,0 +1,19 @@
+  [fp32 pretrain] epoch 10/30 loss=0.3918 train=86.51% test=84.20%
+--- Measuring FP32 baseline ---
+--- FP2 QAT fine-tuning (10 epochs) ---
+  [qat] epoch 1/10 loss=0.0760 train=97.35% test=90.60% util=37.0% resid=55.4% lr=0.00976
+  [qat] epoch 2/10 loss=0.0689 train=97.65% test=91.08% util=37.1% resid=55.5% lr=0.00905
+  [qat] epoch 3/10 loss=0.0562 train=98.16% test=91.16% util=37.1% resid=55.6% lr=0.00794
+  [qat] epoch 4/10 loss=0.0496 train=98.33% test=91.80% util=37.2% resid=55.6% lr=0.00655
+  [qat] epoch 5/10 loss=0.0383 train=98.88% test=91.93% util=37.2% resid=55.6% lr=0.00500
+  [qat] epoch 6/10 loss=0.0319 train=99.08% test=92.00% util=37.3% resid=55.6% lr=0.00345
+  [qat] epoch 7/10 loss=0.0256 train=99.31% test=92.23% util=37.3% resid=55.6% lr=0.00206
+  [qat] epoch 8/10 loss=0.0207 train=99.47% test=92.36% util=37.3% resid=55.6% lr=0.00095
+  [qat] epoch 9/10 loss=0.0184 train=99.58% test=92.46% util=37.3% resid=55.6% lr=0.00024
+  [qat] epoch 10/10 loss=0.0169 train=99.63% test=92.48% util=37.3% resid=55.6% lr=0.00000
+FP32 baseline                          92.59         --         --      --
+FP2 QAT (10 epochs)                    92.48      -0.11       37.3    55.6
+Saved FP32 master weights -> python/qat_b64_s1.pth
+Saved run metadata       -> python/qat_b64_s1_meta.json
+Saved per-epoch metrics  -> results/csv/w5_qat_b64_s1.csv
+MEASURED RESULT (CIFAR-10 ResNet-18, block=32, e8m0, 10 epochs): QAT does NOT improve the crossbar-level metrics. Against a proper pre-QAT control of the same architecture, mean SNR_digital moved -0.01 dB and mean cell utilization +0.05 pts -- i.e. nothing, with per-layer deltas splitting ~10 up / 9 down, the signature of noise rather than an effect. Watch util/resid in the per-epoch log above: they stay flat while test accuracy climbs several points. FP2 QAT recovers accuracy by adapting the network AROUND a quantization noise floor of fixed size, not by shrinking that floor. For an analog accelerator this is the good outcome, and it splits into two independent claims: the crossbar error budget is a property of the format and the circuit alone (so error targets derived from a PTQ sweep stay valid after fine-tuning), and the network still reaches FP32 accuracy on top of it.

@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""
-Convert a $fdisplay digital-stimulus dump from the FP2 unpacker testbench
+"""Convert a $fdisplay digital-stimulus dump from the FP2 unpacker testbench
 into LTspice-compatible PWL (piecewise-linear) voltage source files.
 
 Input file format (one line per sample, whitespace separated):
     # comment lines starting with '#' are ignored
     <time> <Dir1> <Mag1_1> <Mag1_0> <Dir2> <Mag2_1> <Mag2_0>
-
-<time> is assumed to be in the same units $time reports for the
-`timescale (this testbench uses `timescale 1ns/1ps, and because Icarus
-prints $time in units of the finest precision in the design, the raw
-numbers in dac_stimulus.txt are picoseconds -- adjust --time-unit when the
-own testbench's timescale differs).
 
 For each signal column, writes a separate two-column PWL file
 (<signal>.pwl) with logic 0 -> 0V and logic 1 -> --vhigh, with a finite
@@ -20,8 +13,7 @@ physically realistic for a DAC output and avoids putting a literal
 zero-time discontinuity in front of LTspice's transient solver.
 
 Usage:
-    python3 dac_to_pwl.py dac_stimulus.txt --vhigh 1.2 --tr 100e-12
-"""
+    python3 dac_to_pwl.py dac_stimulus.txt --vhigh 1.2 --tr 100e-12"""
 import argparse
 import sys
 

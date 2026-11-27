@@ -1,27 +1,6 @@
 #!/usr/bin/env python3
-"""
-make_figures.py
-Every figure and LaTeX table for the paper, regenerated from the CSV/JSON
-artifacts the pipeline already produces. Nothing here computes a new result --
-if a number appears in a figure it came from a file on disk, and the figure
-caption says which one.
-
-The two architectures under comparison:
-A  FP2-2T2R ReRAM crossbar (proposed)
-     FP2-E1M0 weights {-1,-.5,0,+.5,+1} on 3 ReRAM resistance states
-     (LRS / mid / HRS), one differential 2T2R pair per signed weight.
-     Block of B weights shares one 8-bit E8M0 scale; the crossbar tile height
-     M equals B by necessity (output-side rescaling cannot span two scales).
-     Passive shared-Rsense readout on two bitlines per column.
-     PROPOSED ADDITION: a per-column loading-gain constant (1 + Rs*G_col),
-     computed at compile time from the programmed conductances, applied to
-     each bitline digitally before the differential subtraction.
-
-B  FP2-digital SRAM accelerator (baseline)
-     Identical network, identical FP2 quantization and block scaling, weights
-     in 6T SRAM, MACs in digital adder trees, exact dot product.
-     This is `acc_ideal` in analog_accuracy.csv and the SRAM side of
-     codesign_sweep.digital_baseline().
+"""make_figures.py Every figure and LaTeX table for the paper, regenerated from
+the CSV/JSON artifacts the pipeline already produces.
 
 INPUTS (all optional -- figures whose inputs are missing are skipped)
     codesign_pareto.csv        codesign_sweep.py
@@ -35,8 +14,7 @@ INPUTS (all optional -- figures whose inputs are missing are skipped)
 USAGE
     pip install matplotlib --break-system-packages
     python3 make_figures.py --self-test
-    python3 make_figures.py --outdir paper/figures
-"""
+    python3 make_figures.py --outdir paper/figures"""
 import argparse
 import csv
 import json
@@ -97,8 +75,8 @@ def load_json(path):
 
 
 def save(fig, outdir, name):
-    # Tighten before writing. Without it, rotated tick labels, twin-axis
-    # labels and titles are clipped at the figure edge.
+    # Tighten before writing. Without it, rotated tick labels, twin-axis labels
+    # and titles are clipped at the figure edge.
     try:
         fig.tight_layout()
     except Exception:
@@ -204,7 +182,7 @@ def fig_attenuation(analog, outdir, r_sense=20.0, r_lrs=542.8, util=0.42):
     else:
         handles, labels = ax.get_legend_handles_labels()
     # Both curves rise or fall steeply on the right, so every in-axes corner is
-    # occupied. The legend goes under the plot instead.
+    # occupied.
     ax.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, -0.28),
               ncol=2, frameon=False, fontsize=8, handlelength=1.8,
               columnspacing=1.2)
@@ -243,8 +221,7 @@ def fig_energy_breakdown(pareto, outdir):
 
 
 def fig_pareto(pareto, analog, outdir):
-    """Accuracy against efficiency. The point of the paper is that calibration
-    moves the operating point right along the x-axis without moving it down."""
+    """Accuracy against efficiency."""
     if not (pareto and analog):
         return False
     amap = {r["block_size"]: r for r in analog}
@@ -275,8 +252,7 @@ def fig_pareto(pareto, analog, outdir):
 
 
 def fig_ngspice_validation(jsonl_path, summary, outdir, max_rows=200000):
-    """Distribution of ngspice-vs-nodal disagreement over every simulated tile.
-    This is the figure that licenses using the fast model everywhere else."""
+    """Distribution of ngspice-vs-nodal disagreement over every simulated tile."""
     errs = []
     if os.path.exists(jsonl_path):
         with open(jsonl_path) as f:
@@ -299,10 +275,7 @@ def fig_ngspice_validation(jsonl_path, summary, outdir, max_rows=200000):
 
     e = np.array(errs)
 
-    # Rescale by hand rather than letting matplotlib factor out a power of ten.
-    # Its offset text is drawn at the corner of the axes and collides with the
-    # x-label, which reads as a stray "(1e)" in the rendered figure. Choosing
-    # the decade explicitly puts the exponent in the label where it belongs.
+    # Rescale by hand instead of letting matplotlib factor out a power of ten.
     emax = float(e.max())
     dec = int(np.floor(np.log10(emax))) if emax > 0 else 0
     scale = 10.0 ** dec

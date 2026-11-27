@@ -1,43 +1,22 @@
 #!/usr/bin/env python3
-"""
-hw_model.py
+"""hw_model.py
 Analytical AREA / POWER / DELAY model for the FP2-E1M0 2T2R ReRAM crossbar
 accelerator, with every assumption exposed as a named, overridable constant.
 
-Read this before quoting any number this produces:
-The numbers below come from three different epistemic tiers, and the report
-labels each one so they never get conflated:
+Outputs are labelled by provenance so the three tiers are not conflated:
 
-  [SIM]   Measured by real ngspice on the actual weight/activation data.
-          Currently: array read power and the array's DC operating point.
-          Ingested from ngspice_full_sweep.py's CSV via --power-csv.
+  [SIM]   Measured by ngspice on the actual weight/activation data. Array
+          read power and DC operating point, ingested from
+          ngspice_full_sweep.py via --power-csv.
 
-  [MODEL] Computed from a closed-form expression whose inputs are the
-          assumption constants below. Bitline settling delay, energy/MAC,
-          throughput. The math is exact; the INPUTS are assumptions.
+  [MODEL] Closed-form expression over the assumption constants below.
+          Bitline settling delay, energy/MAC, throughput. The algebra is
+          exact; the inputs are assumptions.
 
-  [ASSUM] A literature-typical value for a technology this script has no
-          access to. Cell area in F^2, ADC area and figure-of-merit, wire
-          capacitance. These are placeholders of the right order of
-          magnitude, not measurements, and not PDK-specific.
-          Every one is a module-level constant, overridable from the
-          CLI (--set NAME=VALUE) or by editing this file.
-
-An [ASSUM]-derived area number is a sanity check on feasibility, not a tapeout
-estimate. Given a real PDK, replacing TECH_F_NM, CELL_AREA_F2 and the ADC
-constants with measured numbers makes the whole report defensible.
-
-WHY the ADC DOMINATES (and why that is the real finding here)
-In essentially every published analog in-memory-compute macro, the ADC -- not
-the resistive array -- sets area and energy. This model reproduces that, and
-the reason is structural: the array does M*K multiply-accumulates per read for
-one bitline discharge, so its cost amortizes over M*K operations, while the
-ADC pays a fixed per-column conversion cost that amortizes over only M. So the
-ADC's share grows as K/... no: as the array gets taller (larger M) the array
-term amortizes better and the ADC's relative share RISES. That is exactly the
-tension the SNR analysis already found from the other side -- larger M gives
-better MAC efficiency but worse bitline loading and worse SNR. The two
-constraints meet at a tile size, and --sweep-m finds it.
+  [ASSUM] Literature-typical value for a technology this script has no PDK
+          for: cell area in F^2, ADC area and figure of merit, wire
+          capacitance. Right order of magnitude, not measurements. Each is a
+          module-level constant, overridable via --set NAME=VALUE.
 
 Usage:
     python3 hw_model.py --self-test
@@ -49,8 +28,7 @@ Usage:
     python3 hw_model.py --layers-csv results_cifar_qat_deployed.csv --sweep-m
 
     # Override any assumption
-    python3 hw_model.py --layers-csv results_cifar_qat_deployed.csv         --set TECH_F_NM=28 --set CELL_AREA_F2=25 --set ADC_FOM_FJ_PER_CONV_STEP=10
-"""
+    python3 hw_model.py --layers-csv results_cifar_qat_deployed.csv         --set TECH_F_NM=28 --set CELL_AREA_F2=25 --set ADC_FOM_FJ_PER_CONV_STEP=10"""
 import argparse
 import json
 import math
@@ -75,84 +53,81 @@ except Exception:  # allow standalone use
 ASSUMPTIONS = {
     # ---- technology -------------------------------------------------------
     "TECH_F_NM": 65.0,
-    # 1T1R footprint in F^2. A ReRAM select transistor must pass the SET/RESET
-    # current, so it is much wider than a minimum-size device and the cell is
-    # far above the 6F^2 of an ideal crosspoint. Published 1T1R macros land
-    # roughly in the 20-60 F^2 band depending on programming-current target;
-    # 40 is a mid-range placeholder.
+    # 1T1R footprint in F^2. The select transistor must pass the SET/RESET
+    # current, so the cell is far above the 6F^2 crosspoint ideal. Published
+    # 1T1R macros span 20-60 F^2; 40 is mid-range.
     "CELL_AREA_F2": 40.0,
-    # Peripheral overhead multiplier on raw array area: row decoders, write
-    # drivers, precharge, and routing that scale with the array but are not
-    # cells. 1.0 = no overhead (unphysical); 1.3-1.6 is typical.
+    # Row decoders, write drivers, precharge and array routing, as a
+    # multiplier on raw cell area. Typical range 1.3-1.6.
     "ARRAY_PERIPHERY_OVERHEAD": 1.4,
 
     # ---- ADC (per column, time-multiplexed across COLS_PER_ADC columns) ----
-    # 6, not 8: measured requirement on the full test set, flat in B.
-    # An earlier default of 8 meant a bare run silently used the wrong
-    # resolution unless --adc-bits was passed.
+    # Measured requirement on the full test set, flat in B.
     "ADC_BITS": 6.0,
-    # Walden-style figure of merit: energy per conversion = FOM * 2^bits.
-    #
-    # BRACKETED BY CITED SILICON rather than asserted:
-    #   H.-Y. Tai et al., "A 0.85fJ/conversion-step 10b 200kS/s Subranging
-    #     SAR ADC in 40nm CMOS", ISSCC 2014, session 11.2.
-    #     -> 0.85 fJ/conv-step, but at only 200 kS/s.
-    #   "A 65nm CMOS 1.2V 12b 30MS/s ADC with capacitive reference scaling"
-    #     -> 0.41 pJ = 410 fJ/conv-step at 30 MS/s, 12 bits, 18 mW.
-    #
-    # This design needs ~83 MS/s (12 ns conversion) at 6 bits. Figure of merit
-    # degrades with both speed and resolution, so a mid-speed 6-bit SAR sitting
-    # between a 200 kS/s SAR and a 12-bit pipeline is defensible. 20 fJ is kept
-    # for that reason, now with the bracket stated instead of "mid-range".
+    # Walden figure of merit: energy per conversion = FOM * 2^bits. Bracketed
+    # by two cited parts rather than asserted:
+    #   Tai et al., ISSCC 2014 11.2, 10b 200kS/s SAR, 40nm: 0.85 fJ/conv-step.
+    #   65nm 12b 30MS/s ADC w/ capacitive reference scaling: 410 fJ/conv-step.
+    # This design needs ~83 MS/s at 6 bits; FOM degrades with both speed and
+    # resolution, so 20 fJ sits inside that bracket.
     "ADC_FOM_FJ_PER_CONV_STEP": 20.0,
 
-    # Area is the less well supported of the two, and in the OPTIMISTIC
-    # direction. Tai's 10-bit core is 0.0065 mm2 at 40 nm, which scales to
-    # 0.0172 mm2 at 65 nm by (65/40)^2 -- 3.4x larger than assumed here. A
-    # 6-bit converter needs roughly 1/16 the capacitor array, which would put
-    # it near 0.0011 mm2 and make 0.005 conservative instead. The honest
-    # position is that the answer depends on how 10-bit area is scaled down to
-    # 6-bit, so both bounds should be reported rather than one picked.
-    #   pessimistic (Tai scaled to 65nm, no bit scaling): 0.0172
-    #   optimistic  (Tai scaled, full 2^(6-10) capacitor scaling): 0.0011
+    # Area is the weaker of the two assumptions and errs optimistic. Tai's
+    # 10-bit core is 0.0065 mm2 at 40nm = 0.0172 mm2 at 65nm by (65/40)^2.
+    # A 6-bit converter needs ~1/16 the capacitor array -> 0.0011 mm2. The
+    # value depends on how 10b area scales to 6b, so both bounds are kept
+    # and should be reported alongside the nominal.
     "ADC_AREA_MM2": 0.005,
     "ADC_AREA_MM2_PESSIMISTIC": 0.0172,
     "ADC_AREA_MM2_OPTIMISTIC": 0.0011,
     "ADC_CLK_MHZ": 500.0,         # SAR internal clock; conversion takes ADC_BITS cycles
     "COLS_PER_ADC": 8.0,          # column mux ratio -> ADC area amortization
 
-    # ---- how many converters per column ------------------------------------
-    # 2 = one ADC per bitline, which the per-column gain calibration REQUIRES:
-    # each branch is rescaled by its own (1 + Rs*G_col) before the digital
-    # subtraction, and a single differential sense amp has already subtracted
-    # them. 1 = conventional differential readout, cheaper, but the correction
-    # is then impossible. Set it to 1 for a baseline a reviewer would call
-    # fair, and report both.
+    # ---- readout scheme ------------------------------------------------------
+    # Set by --sense. Do not edit these two by hand.
+    #   split  (SENSE_SINGLE=0): G+ and G- on separate bitlines, one ADC each.
+    #          Each branch is rescaled by its own (1 + Rs*G_branch) before the
+    #          digital subtraction. Unipolar wordline drive.
+    #   single (SENSE_SINGLE=1): G+ and G- on ONE bitline, driven +V and -V
+    #          (bipolar drive). The bitline carries the signed sum, one ADC
+    #          converts it, and one gain 1 + Rs*(G+_col + G-_col) corrects it
+    #          exactly, because both branches see the same node.
+    #          Costs: 2 drivers per logical row (+V and -V); half the ADCs.
+    # A conventional differential sense amp (two bitlines subtracted in
+    # analog) is NOT modelled: alpha_p != alpha_n makes the correction
+    # impossible there.
     "ADCS_PER_COLUMN": 2.0,
+    "SENSE_SINGLE": 0.0,
+    # Drivers per logical row: 1 for unipolar drive, 2 for bipolar.
+    "DRIVE_POLARITIES": 1.0,
+
+    # ---- ADC reference ------------------------------------------------------
+    # Set by --adc-ref. 'shared': one full-scale reference per tile.
+    # 'bitline': each column has its own full scale, held as a REF_TRIM_BITS
+    # code and applied by a small reference DAC in each ADC as the mux steps.
+    # [ASSUM] area of that reference DAC (binary cap array, 4 bits) and one
+    # register bit per code bit per converted column. Switching energy of the
+    # reference is treated as negligible next to the conversion.
+    "ADC_REF_PER_BITLINE": 0.0,
+    "REF_TRIM_BITS": 4.0,
+    "REF_DAC_AREA_UM2_PER_ADC": 50.0,
+    "REG_BIT_AREA_UM2": 1.0,
 
     # ---- input drive (per row) --------------------------------------------
-    # INPUT_SCHEME selects how a multi-bit activation reaches the wordline:
+    # Two schemes for getting a multi-bit activation onto the wordline:
+    #   parallel DAC  one multi-level DAC per row, all bits in a single read.
+    #                 Area set by the 2^bits unit elements.
+    #   bit-serial    one 1-bit driver per row over DAC_BITS cycles with
+    #                 digital shift-add. NeuroSim's default. Costs DAC_BITS
+    #                 times the read cycles.
     #
-    #   "dac"       one multi-level DAC per row, all activation bits applied
-    #               in a single read. Area is dominated by the 2^bits unit
-    #               elements of a binary-weighted or capacitive converter.
-    #   "bitserial" one 1-bit driver per row, activation applied over
-    #               DAC_BITS cycles with digital shift-add. This is what most
-    #               published CIM macros actually do, including NeuroSim's
-    #               default, and it replaces the DAC with a level shifter.
-    #               Costs DAC_BITS times the read cycles.
+    # Both schemes below are built from unit-element counts instead.
     #
-    # The previous DAC_AREA_MM2 = 0.0004 (400 um^2/row) was a placeholder and
-    # a bad one: at M=128 it made the DAC 68% of tile area, larger than the
-    # ADC. Both schemes below are built from unit-element counts instead.
-    # DEFAULT IS the PARALLEL DAC, deliberately: analog_eval's ADC sweep
-    # applied the converter to a full multi-bit activation read, so the
-    # measured "6 bits required" figure describes THAT scheme. Bit-serial
-    # fires the ADC once per activation bit, so it would need its own sweep
-    # (each read has a smaller psum range and likely needs fewer bits, so the
-    # 4x is an upper bound, not a settled cost). Selecting bit-serial without
-    # re-measuring would mix a resolution requirement from one scheme with an
-    # energy model from another.
+    # Parallel DAC is the default because analog_eval's ADC sweep applied the
+    # converter to a full multi-bit read, so the measured 6-bit requirement
+    # describes that scheme. Bit-serial fires the ADC per activation bit and
+    # needs its own sweep before its energy model can be used; the 4x is an
+    # upper bound, not a measured cost.
     "INPUT_SCHEME_BITSERIAL": 0.0,     # 1 = bit-serial, 0 = parallel DAC
     "DAC_BITS": 4.0,
     # Unit element of a capacitive/binary-weighted DAC at 65nm: one unit cap
@@ -175,22 +150,40 @@ ASSUMPTIONS = {
 
     # ---- operating point (must match the simulated configuration) ----------
     "R_SENSE_OHM": 20.0,
+    # Multiplies R_LRS, R_MID, R_HRS (contrast fixed), as analog_eval.py
+    # --r-scale. Used by the settling model and by the fallback array power
+    # when no --power-csv is given. Set by --r-scale.
+    "R_SCALE": 1.0,
+
+    # ---- digital correction multiply (W10) --------------------------------
+    # Each conversion is multiplied by its stored factor s*alpha before the
+    # partial sums are added: one ADC_BITS x ALPHA_BITS fixed-point multiply
+    # per conversion. Set by --alpha-bits. [ASSUM] array multiplier energy ~
+    # bits_a * bits_b. Anchor: 8x8-bit integer multiply 0.2 pJ at 45 nm
+    # (Horowitz, ISSCC 2014), x2 for 65 nm (capacitance ~ node, slightly higher
+    # supply) -> 0.2/64*2 pJ per bit^2.
+    "ALPHA_BITS": 0.0,
+    "MULT_PJ_PER_BIT2": 0.2 / 64 * 2.0,
+
+    # ---- transimpedance alternative (W13), reported, not costed -----------
+    # [ASSUM] per-TIA power and area. WAKE is the extra on-time a duty-cycled
+    # TIA needs before its tile can be read.
+    "TIA_POWER_UW": 12.0,
+    "TIA_AREA_UM2": 1000.0,
+    "TIA_WAKE_NS": 5.0,
     "V_READ_V": 0.1,
 
     # ---- ReRAM write cost --------------------------------------------------
-    # SET/RESET needs a current pulse orders of magnitude larger than a read,
-    # and real macros loop on write-verify. 100 pJ / 100 ns per cell is at the
-    # optimistic end of published 1T1R figures; the true cost is worse.
-    # Mirrors codesign_sweep.BASE so the two scripts price writes identically.
+    # SET/RESET draws orders of magnitude more current than a read and real
+    # macros loop on write-verify, so 100 pJ / 100 ns per cell is the
+    # optimistic end of published 1T1R figures. Mirrors codesign_sweep.BASE.
     "RERAM_WRITE_PJ_PER_CELL": 100.0,
     "RERAM_WRITE_NS_PER_CELL": 100.0,
 
     # ---- array read power fallback ---------------------------------------
-    # Anchor point from this repo's own exhaustive ngspice sweep
-    # (ngspice_full_summary.csv): mean 85.8 uW for a 32x16 tile (512 weight
-    # pairs) at 41% cell utilisation, over a 16 ns read. Used only when
-    # --power-csv is absent. Replace with a measured mean after re-running
-    # the sweep at a different operating point.
+    # From ngspice_full_summary.csv: mean 85.8 uW for a 32x16 tile (512 weight
+    # pairs) at 41% utilisation over a 16 ns read. Used only when --power-csv
+    # is absent. Re-anchor if the operating point changes.
     "ARRAY_REF_UW_PER_TILE": 85.8,
     "ARRAY_REF_CELLS": 512.0,
     "ARRAY_REF_UTIL": 0.41,
@@ -220,13 +213,19 @@ def area_model(tile_m, tile_k, n_tiles_physical):
 
     n_adc = ASSUMPTIONS["ADCS_PER_COLUMN"] * tile_k / ASSUMPTIONS["COLS_PER_ADC"]
     adc_um2 = n_adc * ASSUMPTIONS["ADC_AREA_MM2"] * 1e6
+    if ASSUMPTIONS["ADC_REF_PER_BITLINE"] >= 0.5:
+        n_codes = ASSUMPTIONS["ADCS_PER_COLUMN"] * tile_k
+        adc_um2 += (n_adc * ASSUMPTIONS["REF_DAC_AREA_UM2_PER_ADC"]
+                    + n_codes * ASSUMPTIONS["REF_TRIM_BITS"]
+                    * ASSUMPTIONS["REG_BIT_AREA_UM2"])
+    n_drv = tile_m * ASSUMPTIONS["DRIVE_POLARITIES"]
 
     bitserial = ASSUMPTIONS["INPUT_SCHEME_BITSERIAL"] >= 0.5
     if bitserial:
-        dac_um2 = tile_m * ASSUMPTIONS["WL_DRIVER_AREA_UM2"]
+        dac_um2 = n_drv * ASSUMPTIONS["WL_DRIVER_AREA_UM2"]
         shiftadd_um2 = tile_k * ASSUMPTIONS["SHIFTADD_AREA_UM2"]
     else:
-        dac_um2 = (tile_m * ASSUMPTIONS["DAC_UNIT_AREA_UM2"]
+        dac_um2 = (n_drv * ASSUMPTIONS["DAC_UNIT_AREA_UM2"]
                    * (2 ** ASSUMPTIONS["DAC_BITS"]))
         shiftadd_um2 = 0.0
     psum_um2 = tile_k * ASSUMPTIONS["PSUM_ADDER_AREA_MM2"] * 1e6
@@ -257,16 +256,19 @@ def delay_model(tile_m, tile_k, cell_util):
     C_bl = M * BITLINE_CAP_FF_PER_CELL. With R_sense at 20 ohm the sense
     resistor dominates R_eff hard, which is exactly why this topology settles
     fast and also exactly why it loads the column and costs SNR -- the same
-    trade-off from the other end.
-
-    Resolving to ADC_BITS requires the transient to decay below 1 LSB, i.e.
-    ln(2^bits) = bits*ln2 time constants."""
+    trade-off from the other end."""
     # A utilization-weighted average cell conductance on one column
-    g_avg = (cell_util * (1.0 / R_LRS) + (1.0 - cell_util) * (1.0 / R_HRS))
-    g_col = tile_m * g_avg + 1.0 / ASSUMPTIONS["R_SENSE_OHM"]
+    rs = ASSUMPTIONS["R_SCALE"]
+    g_avg = (cell_util * (1.0 / (R_LRS * rs)) + (1.0 - cell_util) * (1.0 / (R_HRS * rs)))
+    # single readout: both cells of a weight sit on the one bitline, so it is
+    # 2M cells long; the cell of the unused polarity is at HRS.
+    single = ASSUMPTIONS["SENSE_SINGLE"] >= 0.5
+    n_cells = 2 * tile_m if single else tile_m
+    g_col = (tile_m * g_avg + (tile_m / (R_HRS * rs) if single else 0.0)
+             + 1.0 / ASSUMPTIONS["R_SENSE_OHM"])
     r_eff = 1.0 / g_col
-    r_wire = ASSUMPTIONS["BITLINE_RES_OHM_PER_CELL"] * tile_m
-    c_bl = tile_m * ASSUMPTIONS["BITLINE_CAP_FF_PER_CELL"] * 1e-15
+    r_wire = ASSUMPTIONS["BITLINE_RES_OHM_PER_CELL"] * n_cells
+    c_bl = n_cells * ASSUMPTIONS["BITLINE_CAP_FF_PER_CELL"] * 1e-15
 
     # Distributed RC of the bitline itself contributes ~R*C/2 (Elmore)
     tau = (r_eff + r_wire / 2.0) * c_bl
@@ -292,30 +294,9 @@ def delay_model(tile_m, tile_k, cell_util):
 # =============================================================================
 def reprogram_model(total_logical_tiles, physical_tiles, tile_m, tile_k,
                     batch_size=1):
-    """Energy and time to REPROGRAM the array between passes.
+    """Energy and time to reprogram the array between passes.
 
-    Excluded from every earlier version of this model, and it turns out to
-    dominate by four orders of magnitude, so the exclusion was not a rounding
-    error -- it was hiding the single largest term in a time-multiplexed
-    design.
-
-    If the network does not fit resident, each inference must load every
-    logical tile's weights into some physical tile. That is
-    total_logical_tiles * 2*tile_m*tile_k cell writes per inference, at
-    ~100 pJ and ~100 ns each. Both numbers are optimistic for ReRAM: SET/RESET
-    needs a current pulse far larger than a read, and write-verify loops make
-    the real figure worse.
-
-    The one escape is BATCHING: hold the weights and push many images through
-    before reloading, which divides the term by the batch size. The break-even
-    batch -- where reprogramming equals compute -- is reported below, and for
-    ResNet-18 at 65nm it is in the thousands of images. For latency-sensitive,
-    batch-1 inference (the edge case FP2 targets, and the LLM decode case)
-    time-multiplexing a ReRAM array is simply not viable, and the design must
-    be fully weight-stationary. That in turn is what forces the move to a
-    denser node, since 5464 resident tiles is 412 mm^2 at 65nm.
-
-    Returns per-INFERENCE figures, already divided by batch_size."""
+    Returns per-inference figures, already divided by batch_size."""
     if physical_tiles >= total_logical_tiles:
         return dict(reloads_per_inference=0.0, cells_written=0,
                     energy_j=0.0, time_s=0.0, resident=True,
@@ -332,26 +313,31 @@ def energy_model(tile_m, tile_k, t_tile_s, array_power_w):
     """Energy for one tile read, decomposed. array_power_w should come from
     ngspice ([SIM]); everything else is [MODEL] on [ASSUM] inputs."""
     e_array = array_power_w * t_tile_s
-    n_conv = 2 * tile_k  # one conversion per bitline polarity
+    # split: one conversion per bitline polarity; single: one per column.
+    n_conv = ASSUMPTIONS["ADCS_PER_COLUMN"] * tile_k
     e_adc = n_conv * (ASSUMPTIONS["ADC_FOM_FJ_PER_CONV_STEP"] * 1e-15
                       * (2 ** ASSUMPTIONS["ADC_BITS"]))
-    e_dac = tile_m * ASSUMPTIONS["DAC_ENERGY_PJ_PER_ACTIVATION"] * 1e-12
+    e_dac = (tile_m * ASSUMPTIONS["DRIVE_POLARITIES"]
+             * ASSUMPTIONS["DAC_ENERGY_PJ_PER_ACTIVATION"] * 1e-12)
     e_psum = tile_k * ASSUMPTIONS["PSUM_ADD_ENERGY_PJ"] * 1e-12
+    e_mult = (n_conv * ASSUMPTIONS["ADC_BITS"] * ASSUMPTIONS["ALPHA_BITS"]
+              * ASSUMPTIONS["MULT_PJ_PER_BIT2"] * 1e-12)
     if ASSUMPTIONS["INPUT_SCHEME_BITSERIAL"] >= 0.5:
-        # One read per activation bit, so the ADC fires DAC_BITS times, and
-        # each partial product is shift-added. This is the price of deleting
-        # the per-row DAC.
+        # One read per activation bit: the ADC fires DAC_BITS times and each
+        # partial product is shift-added.
         nb = ASSUMPTIONS["DAC_BITS"]
         e_adc *= nb
+        e_mult *= nb
         e_psum += tile_k * nb * ASSUMPTIONS["SHIFTADD_ENERGY_PJ"] * 1e-12
 
-    e_total = e_array + e_adc + e_dac + e_psum
+    e_total = e_array + e_adc + e_dac + e_psum + e_mult
     macs = tile_m * tile_k
     return dict(
         e_array_pj=e_array * 1e12, e_adc_pj=e_adc * 1e12,
         e_dac_pj=e_dac * 1e12, e_psum_pj=e_psum * 1e12,
-        e_total_pj=e_total * 1e12,
+        e_mult_pj=e_mult * 1e12, e_total_pj=e_total * 1e12,
         adc_frac=e_adc / e_total, array_frac=e_array / e_total,
+        mult_frac=e_mult / e_total, dac_frac=e_dac / e_total,
         fj_per_mac=e_total * 1e15 / macs,
         power_w=e_total / t_tile_s,
         tops_per_w=2.0 * macs / e_total / 1e12,
@@ -361,16 +347,42 @@ def energy_model(tile_m, tile_k, t_tile_s, array_power_w):
 # =============================================================================
 # Network-level rollup
 # =============================================================================
-def load_layers_csv(path):
+# Output positions per inference for the CIFAR ResNet-18 used here: a 3x3 stem
+# at stride 1 and no max-pool, so the four stages produce 32x32, 16x16, 8x8 and
+# 4x4 feature maps. A conv weight is reused at every output position, so ONE
+# tile read covers only one position.
+RESNET18_CIFAR_POSITIONS = {"layer1": 32 * 32, "layer2": 16 * 16,
+                            "layer3": 8 * 8, "layer4": 4 * 4}
+
+
+def positions_for(layer_name, mode):
+    """Output positions per image for one layer."""
+    if mode == "one":
+        return 1
+    stage = layer_name.split(".")[0]
+    if stage not in RESNET18_CIFAR_POSITIONS:
+        raise SystemExit(f"No output size known for layer {layer_name!r}. Add a "
+                         f"'positions' column to the layers CSV, or use "
+                         f"--positions one for the old per-tile-read figures.")
+    return RESNET18_CIFAR_POSITIONS[stage]
+
+
+def load_layers_csv(path, positions_mode="resnet18-cifar"):
+    """A 'positions' column in the CSV, when present, overrides the lookup."""
     import csv
     rows = []
     with open(path) as f:
         for r in csv.DictReader(f):
+            if r.get("positions") not in (None, "") and positions_mode != "one":
+                pos = int(float(r["positions"]))
+            else:
+                pos = positions_for(r["layer"], positions_mode)
             rows.append(dict(
                 layer=r["layer"], M=int(r["M"]), K=int(r["K"]),
                 util=float(r["cell_utilization_pct"]) / 100.0,
                 snr_analog_db=float(r["snr_analog_db"]),
                 snr_digital_db=float(r["snr_digital_db"]),
+                positions=pos,
             ))
     return rows
 
@@ -388,16 +400,8 @@ def load_power_csv(path):
 def rollup(layers, power_by_layer, tile_m, tile_k, verbose=True,
            physical_tiles=0, batch_size=1):
     """physical_tiles = 0 means FULLY WEIGHT-STATIONARY: one physical tile is
-    instantiated for every logical tile in the network, all weights resident
-    at once, nothing ever reloaded. That is the architecture most CIM papers
-    implicitly assume for their efficiency numbers, and for ResNet-18 at a
-    32x16 tile it needs ~22k tiles and lands at hundreds of mm^2 -- which is
-    the model reporting that the assumption does not survive contact with a real
-    die, not a bug.
-
-    physical_tiles = N instantiates N tiles and time-multiplexes the network
-    over them in ceil(total_tiles / N) passes. Area drops by the reuse factor
-    and latency rises by it.
+    instantiated for every logical tile in the network, all weights resident at
+    once, nothing ever reloaded.
 
     EXCLUDED, and this matters: the energy and time to REPROGRAM a tile
     between passes. ReRAM writes are orders of magnitude more expensive than
@@ -411,6 +415,9 @@ def rollup(layers, power_by_layer, tile_m, tile_k, verbose=True,
     total_time_s = 0.0
     per_layer = []
     measured_layers = 0
+    tile_reads = 0.0          # tile reads per image
+    tile_busy_s = 0.0         # sum over tile reads of the tile read time
+    mult_energy_j = 0.0       # correction-multiply energy per image
 
     for L in layers:
         n_m = math.ceil(L["M"] / tile_m)
@@ -420,46 +427,40 @@ def rollup(layers, power_by_layer, tile_m, tile_k, verbose=True,
 
         p_arr = power_by_layer.get(L["layer"])
         if p_arr is None:
-            # Fall back to a modelled array power from the same average-
-            # conductance approximation the delay model uses. Flagged, so the
-            # report can say how much of the total rests on measurement.
-            # Empirical fallback anchored to the ngspice sweep: 85.8 uW for a
-            # 32x16 tile at 41% utilisation, scaled by cell count and
-            # utilisation.
-            #
-            # A closed form assuming every cell at nominal conductance with
-            # full V_read across it overestimates this by 30x, for three
-            # reasons: in 2T2R only the magnitude side of a nonzero weight
-            # leaves HRS, half of those sit at R_MID rather than R_LRS, and
-            # post-ReLU activations are sparse and well below full scale, so
-            # mean squared wordline voltage is a small fraction of V_read^2.
-            #
-            # Linear scaling is crude but anchored to simulation. Passing
-            # --power-csv bypasses this branch entirely.
+            # No measured power for this layer. Scale the ngspice anchor (85.8
+            # uW, 32x16 tile, 41% utilisation) by cell count and utilisation,
+            # and flag the layer as modelled.
             ref_uw_per_cellpair = (ASSUMPTIONS["ARRAY_REF_UW_PER_TILE"]
                                    / ASSUMPTIONS["ARRAY_REF_CELLS"])
             p_arr = (ref_uw_per_cellpair * 1e-6 * tile_m * tile_k
-                     * (L["util"] / ASSUMPTIONS["ARRAY_REF_UTIL"]))
+                     * (L["util"] / ASSUMPTIONS["ARRAY_REF_UTIL"])
+                     / ASSUMPTIONS["R_SCALE"])
             measured = False
         else:
             measured = True
             measured_layers += 1
 
         e = energy_model(tile_m, tile_k, d["t_tile_ns"] * 1e-9, p_arr)
-        macs = L["M"] * L["K"]
-        # every M-tile must be read and its partial sums accumulated
-        layer_energy = e["e_total_pj"] * 1e-12 * n_tiles
-        layer_time = d["t_tile_ns"] * 1e-9 * n_m   # K-tiles run in parallel
+        pos = L.get("positions", 1)
+        macs = L["M"] * L["K"] * pos
+        # Every tile is read once per output position, and every M-tile's
+        # partial sums are accumulated.
+        layer_energy = e["e_total_pj"] * 1e-12 * n_tiles * pos
+        layer_time = d["t_tile_ns"] * 1e-9 * n_m * pos
+        tile_reads += n_tiles * pos
+        tile_busy_s += n_tiles * pos * d["t_tile_ns"] * 1e-9
+        mult_energy_j += e["e_mult_pj"] * 1e-12 * n_tiles * pos
         total_tiles += n_tiles
         total_macs += macs
         total_energy_j += layer_energy
         total_time_s += layer_time
         per_layer.append(dict(
             layer=L["layer"], M=L["M"], K=L["K"], tiles=n_tiles,
-            macs=macs, util_pct=100 * L["util"],
+            positions=pos, macs=macs, util_pct=100 * L["util"],
             t_tile_ns=d["t_tile_ns"], layer_time_us=layer_time * 1e6,
             energy_nj=layer_energy * 1e9,
             fj_per_mac=e["fj_per_mac"], adc_energy_frac=e["adc_frac"],
+            mult_energy_frac=e["mult_frac"], dac_energy_frac=e["dac_frac"],
             array_power_uw=p_arr * 1e6, power_measured=measured,
             snr_analog_db=L["snr_analog_db"],
         ))
@@ -468,7 +469,6 @@ def rollup(layers, power_by_layer, tile_m, tile_k, verbose=True,
     reuse = total_tiles / n_phys if n_phys else 1.0
     if physical_tiles > 0:
         # Serialising over fewer tiles multiplies latency by the reuse factor.
-        # Energy is unchanged: the same tile-reads happen either way.
         total_time_s *= reuse
     rp = reprogram_model(total_tiles, n_phys, tile_m, tile_k, batch_size)
     if rp["energy_j"] > 0:
@@ -477,10 +477,29 @@ def rollup(layers, power_by_layer, tile_m, tile_k, verbose=True,
     total_time_s += rp["time_s"]
 
     area = area_model(tile_m, tile_k, n_phys)
-    return dict(per_layer=per_layer, area=area, reprogram=rp,
+    # Transimpedance alternative: one TIA per bitline holds the node at
+    # virtual ground, so no loading and no correction multiply.
+    n_tia = ASSUMPTIONS["ADCS_PER_COLUMN"] * tile_k
+    p_tia_tile = n_tia * ASSUMPTIONS["TIA_POWER_UW"] * 1e-6
+    tia = dict(
+        tias_per_tile=n_tia,
+        power_per_tile_uw=p_tia_tile * 1e6,
+        area_per_tile_um2=n_tia * ASSUMPTIONS["TIA_AREA_UM2"],
+        tile_area_with_tia_um2=area["tile_um2"] + n_tia * ASSUMPTIONS["TIA_AREA_UM2"],
+        total_mm2_with_tia=(area["tile_um2"] + n_tia * ASSUMPTIONS["TIA_AREA_UM2"])
+        * n_phys * 1e-6,
+        always_on_uj=p_tia_tile * n_phys * total_time_s * 1e6,
+        duty_cycled_uj=p_tia_tile * (tile_busy_s
+                                     + tile_reads * ASSUMPTIONS["TIA_WAKE_NS"] * 1e-9) * 1e6,
+        wake_ns=ASSUMPTIONS["TIA_WAKE_NS"],
+        tile_reads=tile_reads,
+        correction_multiply_uj=mult_energy_j * 1e6,
+    )
+    return dict(per_layer=per_layer, area=area, reprogram=rp, tia=tia,
                 total_tiles=total_tiles, physical_tiles=n_phys, reuse_factor=reuse,
                 total_macs=total_macs,
                 total_energy_nj=total_energy_j * 1e9,
+                energy_per_image_uj=total_energy_j * 1e6,
                 total_time_us=total_time_s * 1e6,
                 pj_per_mac=total_energy_j * 1e12 / total_macs if total_macs else float("nan"),
                 tops=2.0 * total_macs / total_time_s / 1e12 if total_time_s else float("nan"),
@@ -516,7 +535,8 @@ def print_report(R, tile_m, tile_k, layers):
     print(f"  settling {d['t_settle_ns']:.3f} ns ({100*d['settle_frac']:.1f}% of tile time)   "
           f"ADC {d['t_adc_ns']:.3f} ns")
     print(f"  tile read {d['t_tile_ns']:.3f} ns  ->  {d['tops_per_tile']:.3f} TOPS per tile")
-    print(f"  whole-network latency (K-tiles parallel, M-tiles serial): "
+    print(f"  whole-network latency per image (K-tiles parallel; M-tiles and "
+          f"output positions serial): "
           f"{R['total_time_us']:.2f} us")
 
     print(f"\nAREA    [MODEL on ASSUM]   input drive: {A['input_scheme']}")
@@ -524,8 +544,15 @@ def print_report(R, tile_m, tile_k, layers):
           f"ADC {A['adc_um2']:.0f} um2 ({100*A['adc_frac']:.1f}%)   "
           f"drivers {A['dac_um2']:.0f} um2 ({100*A['dac_frac']:.1f}%)   "
           f"psum {A['psum_um2']:.0f} um2   shift-add {A['shiftadd_um2']:.0f} um2")
-    print(f"  {ASSUMPTIONS['ADCS_PER_COLUMN']:.0f} ADC per column "
-          f"({'gain calibration possible' if ASSUMPTIONS['ADCS_PER_COLUMN'] >= 2 else 'single differential sense -- calibration NOT possible'})")
+    if ASSUMPTIONS["SENSE_SINGLE"] >= 0.5:
+        sense_txt = ("single sign-weighted bitline, bipolar drive "
+                     f"({ASSUMPTIONS['DRIVE_POLARITIES']:.0f} drivers/row); "
+                     "one gain per column, calibration exact")
+    else:
+        sense_txt = "split bitlines, one gain per branch"
+    ref_txt = ("per-bitline full scale" if ASSUMPTIONS["ADC_REF_PER_BITLINE"] >= 0.5
+               else "shared full scale")
+    print(f"  {ASSUMPTIONS['ADCS_PER_COLUMN']:.0f} ADC per column ({sense_txt}; {ref_txt})")
     print(f"  {A['cells_per_tile']} ReRAM cells/tile, {A['adc_count_per_tile']:.1f} ADC/tile "
           f"(mux {ASSUMPTIONS['COLS_PER_ADC']:.0f}:1)")
     if R.get("reuse_factor", 1.0) > 1.0:
@@ -543,10 +570,32 @@ def print_report(R, tile_m, tile_k, layers):
     print(f"\nENERGY  [SIM array + MODEL periphery]")
     src = f"{R['measured_layers']}/{R['total_layers']} layers with ngspice-measured array power"
     print(f"  source: {src}")
+    one_pos = all(r.get("positions", 1) == 1 for r in pl)
+    unit = ("per output position of each layer (--positions one; NOT per image)"
+            if one_pos else "per image")
     print(f"  total {R['total_energy_nj']:.1f} nJ for {R['total_macs']:,} MACs "
-          f"= {R['pj_per_mac']:.4f} pJ/MAC")
+          f"{unit} = {R['pj_per_mac']:.4f} pJ/MAC")
     adc_share = np.mean([r["adc_energy_frac"] for r in pl])
     print(f"  ADC is {100*adc_share:.1f}% of energy on average")
+    E = sum(r["energy_nj"] for r in pl)
+    w = lambda k: 100 * sum(r["energy_nj"] * r.get(k, 0.0) for r in pl) / E if E else 0.0
+    print(f"  energy shares (weighted per image): ADC {w('adc_energy_frac'):.1f}%   "
+          f"drivers {w('dac_energy_frac'):.1f}%   correction multiply "
+          f"{w('mult_energy_frac'):.1f}%"
+          + ("" if ASSUMPTIONS["ALPHA_BITS"] else "  (multiply NOT costed: --alpha-bits 0)"))
+    T = R.get("tia")
+    if T:
+        print(f"\nALTERNATIVE: TIA SENSING  [MODEL on ASSUM: {ASSUMPTIONS['TIA_POWER_UW']:g} uW, "
+              f"{ASSUMPTIONS['TIA_AREA_UM2']:g} um2 per TIA]  (reported, not added above)")
+        print(f"  {T['tias_per_tile']:.0f} TIAs/tile, {T['power_per_tile_uw']:.0f} uW/tile; tile "
+              f"{R['area']['tile_um2']:.0f} -> {T['tile_area_with_tia_um2']:.0f} um2; "
+              f"network {R['area']['total_mm2']:.1f} -> {T['total_mm2_with_tia']:.1f} mm2")
+        print(f"  always-on: {T['always_on_uj']:.1f} uJ/image   duty-cycled "
+              f"(on during its tile's reads + {T['wake_ns']:g} ns wake): "
+              f"{T['duty_cycled_uj']:.2f} uJ/image   vs compute "
+              f"{R['energy_per_image_uj']:.2f} uJ/image")
+        print(f"  correction multiply it would replace: "
+              f"{T['correction_multiply_uj']:.2f} uJ/image")
 
     rp = R.get("reprogram", {})
     if rp and not rp.get("resident", True):
@@ -605,6 +654,14 @@ def sweep_m(layers, power_by_layer, tile_k, m_values=(8, 16, 32, 64, 128, 256),
 # =============================================================================
 # Self-test
 # =============================================================================
+def configure_sense(sense="split", adc_ref="shared"):
+    single = sense == "single"
+    ASSUMPTIONS["SENSE_SINGLE"] = 1.0 if single else 0.0
+    ASSUMPTIONS["ADCS_PER_COLUMN"] = 1.0 if single else 2.0
+    ASSUMPTIONS["DRIVE_POLARITIES"] = 2.0 if single else 1.0
+    ASSUMPTIONS["ADC_REF_PER_BITLINE"] = 1.0 if adc_ref == "bitline" else 0.0
+
+
 def self_test():
     print("=== hw_model self-test ===\n")
     ok = True
@@ -660,6 +717,68 @@ def self_test():
     print(f"    sum of parts {parts:.4f} pJ vs total {e['e_total_pj']:.4f} pJ")
     ok &= abs(parts - e["e_total_pj"]) < 1e-9
 
+    print("\n[6] Per-image totals scale with output positions; ratios stay sane")
+    L1 = [dict(layer="layer1.0.conv1", M=576, K=64, util=0.4,
+               snr_analog_db=0.0, snr_digital_db=0.0, positions=1)]
+    L2 = [dict(L1[0], positions=1024)]
+    R1 = rollup(L1, {}, 128, 16, verbose=False)
+    R2 = rollup(L2, {}, 128, 16, verbose=False)
+    e_ok = abs(R2["total_energy_nj"] / R1["total_energy_nj"] - 1024) < 1e-6
+    m_ok = R2["total_macs"] == 1024 * R1["total_macs"]
+    r_ok = abs(R2["pj_per_mac"] - R1["pj_per_mac"]) < 1e-12
+    print(f"    energy x1024: {e_ok}   MACs x1024: {m_ok}   "
+          f"pJ/MAC unchanged for one layer: {r_ok}")
+    ok &= e_ok and m_ok and r_ok
+    lookup = [positions_for(n, "resnet18-cifar") for n in
+              ("layer1.0.conv1", "layer2.0.downsample.0", "layer3.1.conv2",
+               "layer4.0.conv1")]
+    print(f"    stage lookup {lookup} (expect [1024, 256, 64, 16])")
+    ok &= lookup == [1024, 256, 64, 16]
+
+    print("\n[7] Readout modes: single halves ADC energy, doubles drive energy")
+    saved = dict(ASSUMPTIONS)
+    try:
+        configure_sense("split", "shared")
+        es = energy_model(128, 16, 10e-9, 0.0)
+        as_ = area_model(128, 16, 1)
+        configure_sense("single", "shared")
+        e1 = energy_model(128, 16, 10e-9, 0.0)
+        a1 = area_model(128, 16, 1)
+        configure_sense("split", "bitline")
+        ab = area_model(128, 16, 1)
+    finally:
+        ASSUMPTIONS.clear(); ASSUMPTIONS.update(saved)
+    adc_ok = abs(e1["e_adc_pj"] - es["e_adc_pj"] / 2) < 1e-9
+    dac_ok = abs(e1["e_dac_pj"] - es["e_dac_pj"] * 2) < 1e-9
+    area_ok = (abs(a1["dac_um2"] - 2 * as_["dac_um2"]) < 1e-6
+               and abs(a1["adc_count_per_tile"] - as_["adc_count_per_tile"] / 2) < 1e-9)
+    ref_ok = ab["adc_um2"] > as_["adc_um2"]
+    print(f"    ADC energy halves: {adc_ok}   drive energy doubles: {dac_ok}   "
+          f"area: {area_ok}   per-bitline ref adds area "
+          f"(+{ab['adc_um2'] - as_['adc_um2']:.0f} um2/tile): {ref_ok}")
+    ok &= adc_ok and dac_ok and area_ok and ref_ok
+
+    print("\n[8] Correction multiply and TIA alternative")
+    saved = dict(ASSUMPTIONS)
+    try:
+        configure_sense("single", "shared")
+        e0 = energy_model(128, 16, 12e-9, 1e-6)
+        ASSUMPTIONS["ALPHA_BITS"] = 8.0
+        e8 = energy_model(128, 16, 12e-9, 1e-6)
+        want = 16 * ASSUMPTIONS["ADC_BITS"] * 8 * ASSUMPTIONS["MULT_PJ_PER_BIT2"]
+        mult_ok = abs(e8["e_mult_pj"] - want) < 1e-12 and e0["e_mult_pj"] == 0.0
+        lay = [dict(layer="l", M=1152, K=128, util=0.4, positions=64, snr_analog_db=0.0)]
+        R = rollup(lay, {}, 128, 16, verbose=False)
+        T = R["tia"]
+        tia_ok = (0 < T["duty_cycled_uj"] < T["always_on_uj"]
+                  and T["tias_per_tile"] == 16 and T["correction_multiply_uj"] > 0)
+    finally:
+        ASSUMPTIONS.clear(); ASSUMPTIONS.update(saved)
+    print(f"    8-bit alpha multiply {e8['e_mult_pj']:.2f} pJ/tile read "
+          f"({100*e8['mult_frac']:.1f}% of tile energy): {mult_ok}; duty-cycled TIA "
+          f"{T['duty_cycled_uj']*1e3:.2f} nJ < always-on {T['always_on_uj']*1e3:.2f} nJ: {tia_ok}")
+    ok &= mult_ok and tia_ok
+
     print("\n" + "=" * 60)
     print("SELF-TEST PASSED" if ok else "SELF-TEST FAILED")
     print("=" * 60)
@@ -677,6 +796,12 @@ def main():
     ap.add_argument("--power-csv", default=None,
                     help="Per-layer measured array power from ngspice_full_sweep.py. "
                          "Without it, array power is MODELLED and flagged MOD in the table.")
+    ap.add_argument("--positions", default="resnet18-cifar",
+                    choices=["resnet18-cifar", "one"],
+                    help="Output positions per layer. 'resnet18-cifar' "
+                         "(default): 1024/256/64/16 for layer1..layer4, so energy "
+                         "and latency are PER IMAGE. 'one': the old behaviour, "
+                         "one position per layer, kept to reproduce earlier logs.")
     ap.add_argument("--tile-m", type=int, default=32)
     ap.add_argument("--tile-k", type=int, default=16)
     ap.add_argument("--adc-bits", type=float, default=None)
@@ -688,6 +813,27 @@ def main():
                     help="Images per weight load. Only matters with "
                          "--physical-tiles: reprogramming energy is divided by "
                          "it. Batch 1 is the edge/decode case FP2 targets.")
+    ap.add_argument("--alpha-bits", type=float, default=None,
+                    help="Bits of the stored correction factor; costs one "
+                         "ADC_BITS x alpha-bits multiply per conversion "
+                         "(default 0 = not costed).")
+    ap.add_argument("--tia-wake-ns", type=float, default=None,
+                    help="Extra on-time of a duty-cycled TIA per tile read.")
+    ap.add_argument("--r-scale", type=float, default=None,
+                    help="Cell resistance multiplier (100 -> R_LRS 54.3 kohm). "
+                         "Affects settling and the fallback array power; the "
+                         "--power-csv must come from ngspice at the same point.")
+    ap.add_argument("--r-sense", type=float, default=None,
+                    help="Sense resistance, ohm (default 20).")
+    ap.add_argument("--sense", default="split", choices=["split", "single"],
+                    help="Readout. split (default): two bitlines, two ADCs per "
+                         "column. single: one sign-weighted bitline, one ADC "
+                         "per column, bipolar wordline drive (2 drivers/row). "
+                         "Match analog_eval.py --sense.")
+    ap.add_argument("--adc-ref", default="shared", choices=["shared", "bitline"],
+                    help="ADC full-scale reference. bitline adds a reference "
+                         "DAC per ADC and a trim register per converted column. "
+                         "Match analog_eval.py --adc-fs-granularity bitline.")
     ap.add_argument("--adcs-per-column", type=float, default=None,
                     help="2 (default) = one ADC per bitline, required by the "
                          "gain calibration. 1 = conventional differential "
@@ -711,6 +857,15 @@ def main():
         ASSUMPTIONS[name] = float(val)
     if args.adc_bits is not None:
         ASSUMPTIONS["ADC_BITS"] = args.adc_bits
+    configure_sense(args.sense, args.adc_ref)
+    if args.r_scale is not None:
+        ASSUMPTIONS["R_SCALE"] = args.r_scale
+    if args.alpha_bits is not None:
+        ASSUMPTIONS["ALPHA_BITS"] = args.alpha_bits
+    if args.tia_wake_ns is not None:
+        ASSUMPTIONS["TIA_WAKE_NS"] = args.tia_wake_ns
+    if args.r_sense is not None:
+        ASSUMPTIONS["R_SENSE_OHM"] = args.r_sense
     if args.adcs_per_column is not None:
         ASSUMPTIONS["ADCS_PER_COLUMN"] = args.adcs_per_column
     if args.parallel_dac:
@@ -721,14 +876,11 @@ def main():
     if not args.layers_csv:
         raise SystemExit("Need --layers-csv (or --self-test). See --help.")
 
-    layers = load_layers_csv(args.layers_csv)
+    layers = load_layers_csv(args.layers_csv, args.positions)
     power_by_layer = load_power_csv(args.power_csv) if args.power_csv else {}
     if args.power_csv:
         print(f"Loaded ngspice-measured array power for {len(power_by_layer)} layers.")
-        # The sweep records power for whatever tile height it ran at. Applying
-        # a 32-row measurement to a 128-row tile understates the array term by
-        # the cell-count ratio. It is a ~1% error once the ADC is right-sized,
-        # but say so rather than let it pass silently.
+        # The sweep records power for whatever tile height it ran at.
         if args.tile_m != 32:
             print(f"  NOTE: ngspice_full_sweep defaults to --tile-m 32. If that "
                   f"CSV was produced at a different tile height than the "

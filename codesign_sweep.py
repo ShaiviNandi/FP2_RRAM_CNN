@@ -1,43 +1,10 @@
 #!/usr/bin/env python3
-"""
-codesign_sweep.py
+"""codesign_sweep.py
 The paper's core experiment, plus the digital baseline that motivates it.
-
-The thesis this script exists to test:
-In a block-floating-point format, B = the number of weights sharing one scale.
-In an analog CIM macro, M = the number of rows sharing one bitline and one ADC.
-
-For an output-side-rescaled crossbar these are the same PHYSICAL PARAMETER.
-benchmark_resnet18.weight_scale_factor already documents why: the crossbar
-rescales a whole tile's output current by one scale, so a tile may not span
-two quantization blocks with different scales. Hence B == M, necessarily.
-
-FP2 (Dang et al., TCAS-I 2026) specifies B = 32, chosen for digital packing.
-Analog CIM wants M >= 128, because the ADC's per-column cost amortizes over M
-rows and dominates everything below that. Two communities, one parameter,
-opposite directions, and no published measurement of what the collision costs
--- because measuring it needs QAT accuracy AND circuit-exact analog error on
-the same weights, which is what this repo now does.
-
-This script sweeps B, and at each B collects:
 
     accuracy   from qat_finetune_fp2.py --block-size B      (FP32/PTQ/QAT)
     SNR        from benchmark_resnet18.py --tile-m B        (digital + analog)
     hardware   from hw_model.py --tile-m B                  (pJ/MAC, TOPS/W, mm2)
-
-One row per B. The resulting CSV is the paper's Pareto curve.
-
-It also computes the DIGITAL BASELINE (Section: motivation) -- ReRAM vs 6T SRAM
-on the metrics ReRAM actually wins, which are all memory metrics, not compute
-metrics. See digital_baseline() for the arithmetic and its assumptions.
-
-Why the FP32 PRE-TRAIN is hoisted out:
-The FP32 starting point does not depend on B, so pre-training it once and
-reusing it across all B is both faster and necessary for the comparison
-to be clean: if each B started from its own independently-trained FP32 model,
-differences between B would be confounded with run-to-run training variance
-(repeat runs vary by ~0.3 pts at fixed settings). --fp32-checkpoint enforces
-the shared start.
 
 Usage:
     python3 codesign_sweep.py --self-test        # no GPU, no data needed
@@ -52,8 +19,7 @@ Usage:
     python3 codesign_sweep.py --blocks 32,64,128,256         --fp32-checkpoint resnet18_cifar10_fp32.pth         --data-dir ./data --out-csv codesign_pareto.csv
 
     # 2) just the digital-baseline table (instant)
-    python3 codesign_sweep.py --baseline-only --weights 11157504
-"""
+    python3 codesign_sweep.py --baseline-only --weights 11157504"""
 import argparse
 import csv
 import json
@@ -75,17 +41,13 @@ BASE = {
     "RERAM_CELL_F2": 40.0,
     # 6T SRAM bitcell. 120-160 F^2 is the usual 65nm band.
     "SRAM_BIT_F2": 140.0,
-    # Static leakage per SRAM bit at room temperature. This is the number the
-    # non-volatility argument rests on and it varies by more than 10x with
-    # process corner, Vdd and temperature -- treat the standby comparison as
-    # order-of-magnitude until replaced with silicon data.
+    # Static leakage per SRAM bit at room temperature.
     "SRAM_LEAK_PW_PER_BIT": 120.0,
-    # Energy to read one bit out of an SRAM macro and deliver it to a MAC unit.
-    # This is the term in-memory compute eliminates entirely.
+    # Energy to read one bit from an SRAM macro and deliver it to a MAC unit.
     "SRAM_READ_PJ_PER_BIT": 0.05,
-    # ReRAM write cost. Excluded from hw_model entirely; included here because
-    # any honest ReRAM-vs-SRAM comparison has to price the thing ReRAM is bad
-    # at. Reported per weight (2 cells).
+    # ReRAM write cost, omitted from hw_model and included here so the
+    # ReRAM-vs-SRAM comparison prices programming. Reported per weight
+    # (2 cells).
     "RERAM_WRITE_PJ_PER_CELL": 100.0,
     "RERAM_WRITE_NS_PER_CELL": 100.0,
     "FP2_BITS_PER_WEIGHT": 2.0,
@@ -94,17 +56,7 @@ BASE = {
 
 
 def digital_baseline(n_weights, assumptions=None, weight_reuse=1.0):
-    """ReRAM vs SRAM on the metrics ReRAM actually wins.
-
-    weight_reuse = how many MACs each fetched weight serves in the digital
-    design. This is the single most important and most contested number in any
-    CIM-vs-digital comparison: a well-blocked dataflow on a large-batch conv
-    reuses each weight thousands of times and the weight-fetch term nearly
-    vanishes, while batch-1 inference on 1x1 convs and FC layers reuses each
-    weight ONCE and the fetch term dominates. Reporting a single reuse figure
-    is how CIM papers inflate their advantage; report the curve instead
-    (--reuse-sweep does).
-    """
+    """ReRAM vs SRAM on the metrics ReRAM actually wins."""
     A = dict(BASE)
     if assumptions:
         A.update(assumptions)
@@ -536,8 +488,8 @@ def main():
             print(f"{r:>10.0f}{mv['sram_fetch_pj_per_mac']:>22.6f}"
                   f"{0.0:>10.1f}{mv['sram_fetch_pj_per_mac']:>18.6f}")
         print("-" * 78)
-        print("The fetch advantage falls as 1/reuse. Quoting reuse=1 alone")
-        print("overstates the in-memory-compute case; quote the curve.")
+        print("The fetch advantage falls as 1/reuse, so reuse=1 is the most")
+        print("favourable point on this curve for in-memory compute.")
         print()
     print_baseline(digital_baseline(args.weights, weight_reuse=args.reuse))
     if args.baseline_only:

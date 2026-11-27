@@ -1,0 +1,35 @@
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+wires: ideal (lumped shared-sense model)
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.42%   raw 82.77%   BN-recal 90.71%   per-column 92.20%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.47%   raw 63.62%   BN-recal 90.29%   per-column 92.51%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.81%   raw 14.66%   BN-recal 90.68%   per-column 92.72%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.43%   raw 10.03%   BN-recal 90.25%   per-column 92.31%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.42    82.77      90.71     92.20     -1.71         -0.22
+   64    92.47    63.62      90.29     92.51     -2.18         +0.04
+  128    92.81    14.66      90.68     92.72     -2.13         -0.09
+  256    92.43    10.03      90.25     92.31     -2.18         -0.12
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 2.18 pts, per-column 0.22 pts.
+BN gap averages 1.95 pts at B<128 and 2.16 pts at B>=128.
+BN recalibration does NOT degrade appreciably with tile
+height. The 'per-layer cannot capture per-column' argument
+is not supported by this data and must be dropped. What
+survives is exactness, freedom from calibration data, and
+applicability to networks without BatchNorm.
+
+Wrote results/csv/final_bn_nowire.csv

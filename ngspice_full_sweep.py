@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-ngspice_full_sweep.py
+"""ngspice_full_sweep.py
 Runs every crossbar tile of every layer through real ngspice, in parallel,
 with checkpoint/resume -- the exhaustive version of what
 benchmark_resnet18.py --validate-ngspice does on 10 random samples.
@@ -8,43 +7,10 @@ benchmark_resnet18.py --validate-ngspice does on 10 random samples.
 Also extracts POWER, which the fast nodal model in benchmark_resnet18.py
 never reported.
 
-WHY this IS DIFFERENT FROM --validate-ngspice
-`--validate-ngspice 10` spot-checks ten randomly chosen (layer, tile,
-position) triples and reports agreement of ~1e-7%. That is strong evidence
-but it is a sample, and a sample cannot rule out a systematic failure
-confined to a tile shape that happens not to be sampled (e.g. the trailing
-partial M-tile of a layer whose M is not a multiple of 32, or a tile whose
-weights are all zero so both bitlines float at the same potential). This
-script visits all of them.
-
-Batched netlists -- and why that is physically honest:
-One ngspice invocation per (tile, position) means ~600k process spawns, and
-spawn+parse dominates the runtime of a circuit this small. So this script
-packs `--positions-per-netlist` positions into a SINGLE netlist as that many
-electrically independent copies of the same tile (node names suffixed _p).
-
-That is not a modelling shortcut. The crossbar is weight-stationary: the
-same programmed resistances are read repeatedly with different wordline
-voltages, and in this read-only DC topology the columns share no node with
-each other, so P sequential reads and P parallel isolated copies have
-identical solutions. `--self-test` proves this rather than assuming it: it
-diffs the batched netlist against (a) the unbatched
-crossbar_array_test.build_array_read_netlist through the same ngspice and
-(b) the nodal golden model, and fails loudly on any disagreement.
-
-Power:
-Read power is computed from the ngspice node voltages by Ohm's law, which
-is exact given those voltages -- no second simulation and no estimate:
-
-    P_cells = sum_ijk (V_wl_i - V_bl_jk)^2 / R_ijk        (both polarities)
-    P_sense = sum_jk V_bl_jk^2 / R_sense
-    P_total = P_cells + P_sense
-
-This is READ power for one MAC operation of one tile. It excludes: wordline
-driver and DAC power, the ADC (typically the dominant term in a real analog
-macro -- see hw_model.py, which models it), digital partial-sum accumulation,
-and all WRITE/programming energy. Those exclusions are why hw_model.py
-exists; this script supplies the array-level term it needs.
+It excludes: wordline driver and DAC power, the ADC (typically the dominant
+term in a real analog macro -- see hw_model.py, which models it), digital
+partial-sum accumulation, and all WRITE/programming energy. Those exclusions
+are why hw_model.py exists; this script supplies the array-level term it needs.
 
 Usage:
     # 0) Prove the batched netlist == unbatched netlist == nodal model
@@ -58,8 +24,7 @@ Usage:
     python3 ngspice_full_sweep.py --checkpoint resnet18_cifar10_fp2qat.pth         --cifar-arch --num-classes 10 --calib-dataset cifar10 --calib-dir ./data         --max-positions 32 --skip-first-last --workers 8         --out-jsonl ngspice_full.jsonl --out-csv ngspice_full_summary.csv
 
     # 3) Summarize an interrupted/finished run without re-simulating
-    python3 ngspice_full_sweep.py --summarize-only --out-jsonl ngspice_full.jsonl         --out-csv ngspice_full_summary.csv
-"""
+    python3 ngspice_full_sweep.py --summarize-only --out-jsonl ngspice_full.jsonl         --out-csv ngspice_full_summary.csv"""
 import argparse
 import json
 import math
@@ -84,12 +49,46 @@ G_LRS = 1.0 / R_LRS
 # =============================================================================
 # Batched netlist
 # =============================================================================
-def build_batched_read_netlist(W, act_cols, r_sense, vread, results_file):
+def cell_resistances(W, r_scale=1.0):
+    """(rp, rn) per weight, M x K lists, from cb.decompose_differential with
+    every resistance multiplied by r_scale (contrast fixed, as analog_eval
+    --r-scale)."""
+    M, K = len(W), len(W[0])
+    rp = [[0.0] * K for _ in range(M)]
+    rn = [[0.0] * K for _ in range(M)]
+    for i in range(M):
+        for k in range(K):
+            _, _, a, b = cb.decompose_differential(W[i][k])
+            rp[i][k], rn[i][k] = a * r_scale, b * r_scale
+    return rp, rn
+
+
+def nodal_currents(W, acts, r_sense, vread, sense="split", r_scale=1.0):
+    """Exact nodal solve of one tile for one activation vector, both readouts.
+    split : (v_blp - v_bln) / Rs, each bitline v = sum(V/R) / (sum(1/R) + 1/Rs)
+    single: one node, +V on the positive cell, -V on the negative cell, v =
+    sum(V/rp - V/rn) / (sum(1/rp + 1/rn) + 1/Rs), I = v / Rs Returns K
+    currents."""
+    rp, rn = cell_resistances(W, r_scale)
+    M, K = len(W), len(W[0])
+    out = []
+    for k in range(K):
+        gp = sum(1.0 / rp[i][k] for i in range(M))
+        gn = sum(1.0 / rn[i][k] for i in range(M))
+        np_ = sum(vread * acts[i] / rp[i][k] for i in range(M))
+        nn_ = sum(vread * acts[i] / rn[i][k] for i in range(M))
+        if sense == "single":
+            out.append((np_ - nn_) / (gp + gn + 1.0 / r_sense) / r_sense)
+        else:
+            out.append((np_ / (gp + 1.0 / r_sense) - nn_ / (gn + 1.0 / r_sense))
+                       / r_sense)
+    return out
+
+
+def build_batched_read_netlist(W, act_cols, r_sense, vread, results_file,
+                               sense="split", r_scale=1.0):
     """P independent copies of one M x K differential read, one per column of
-    `act_cols` ([M, P]). Mirrors crossbar_array_test.build_array_read_netlist
-    element for element -- same device names, same resistance lookup via
-    cb.decompose_differential, same Rsense-to-ground topology -- with a _p
-    suffix on every node so the copies cannot interact.
+    `act_cols` ([M, P]).
 
     Emitting the resistors once per position is unavoidable in a linear DC
     netlist (there is no way to reuse a resistor at two different terminal
@@ -98,16 +97,33 @@ def build_batched_read_netlist(W, act_cols, r_sense, vread, results_file):
     which --dry-run measures on the host machine rather than guessing."""
     M, K = len(W), len(W[0])
     P = len(act_cols[0])
-    lines = [f"* batched 2T2R read: M={M} K={K} P={P}", ""]
+    lines = [f"* batched 2T2R read ({sense}): M={M} K={K} P={P}", ""]
 
     # Resistances depend only on the weights, so resolve them once instead of
     # calling decompose_differential P*M*K times.
-    rp = [[0.0] * K for _ in range(M)]
-    rn = [[0.0] * K for _ in range(M)]
-    for i in range(M):
-        for k in range(K):
-            _, _, a, b = cb.decompose_differential(W[i][k])
-            rp[i][k], rn[i][k] = a, b
+    rp, rn = cell_resistances(W, r_scale)
+
+    if sense == "single":
+        # Sign-weighted single readout: each row has a +V and a -V wordline;
+        # the positive cell sits on the first, the negative cell on the
+        # second, and both land on the column's ONE bitline and sense
+        # resistor.
+        for p in range(P):
+            for i in range(M):
+                v = vread * act_cols[i][p]
+                lines.append(f"Vrowp{i}_{p} wlp{i}_{p} 0 DC {v}")
+                lines.append(f"Vrown{i}_{p} wln{i}_{p} 0 DC {-v}")
+                for k in range(K):
+                    lines.append(f"Rcell{i}_{k}p_{p} wlp{i}_{p} bl{k}_{p} {rp[i][k]}")
+                    lines.append(f"Rcell{i}_{k}n_{p} wln{i}_{p} bl{k}_{p} {rn[i][k]}")
+            for k in range(K):
+                lines.append(f"Rsense{k}_{p} bl{k}_{p} 0 {r_sense}")
+            lines.append("")
+        lines += [".op", ".control", "run"]
+        vecs = " ".join(f"v(bl{k}_{p})" for p in range(P) for k in range(K))
+        lines.append(f"wrdata {results_file} {vecs}")
+        lines += [".endc", ".end"]
+        return "\n".join(lines)
 
     for p in range(P):
         for i in range(M):
@@ -128,14 +144,17 @@ def build_batched_read_netlist(W, act_cols, r_sense, vread, results_file):
     return "\n".join(lines)
 
 
-def run_batched_netlist(W, act_cols, r_sense, vread, ngspice_bin="ngspice", timeout=600):
-    """Returns (v_blp[P][K], v_bln[P][K]) from a real ngspice DC solve."""
+def run_batched_netlist(W, act_cols, r_sense, vread, ngspice_bin="ngspice", timeout=600,
+                        sense="split", r_scale=1.0):
+    """Returns (v_blp[P][K], v_bln[P][K]) from a real ngspice DC solve.
+    With sense='single' returns (v_bl[P][K], None)."""
     M, K = len(W), len(W[0])
     P = len(act_cols[0])
     tmpdir = tempfile.mkdtemp(prefix="ngsweep_")
     try:
         res_path = os.path.join(tmpdir, "res.txt")
-        net = build_batched_read_netlist(W, act_cols, r_sense, vread, res_path)
+        net = build_batched_read_netlist(W, act_cols, r_sense, vread, res_path,
+                                         sense, r_scale)
         net_path = os.path.join(tmpdir, "tile.sp")
         with open(net_path, "w") as f:
             f.write(net)
@@ -146,10 +165,13 @@ def run_batched_netlist(W, act_cols, r_sense, vread, ngspice_bin="ngspice", time
                                f"{proc.stderr[-1500:]}")
         with open(res_path) as f:
             vals = [float(x) for x in f.read().split()]
-        expect = 2 * (2 * K * P)  # (x,y) pairs for 2*K*P vectors
+        n_vec = (1 if sense == "single" else 2) * K * P
+        expect = 2 * n_vec  # (x,y) pairs, one per vector
         if len(vals) != expect:
             raise RuntimeError(f"expected {expect} values in wrdata output, got {len(vals)}")
         y = vals[1::2]
+        if sense == "single":
+            return [y[p * K:(p + 1) * K] for p in range(P)], None
         v_blp = [[0.0] * K for _ in range(P)]
         v_bln = [[0.0] * K for _ in range(P)]
         idx = 0
@@ -162,18 +184,25 @@ def run_batched_netlist(W, act_cols, r_sense, vread, ngspice_bin="ngspice", time
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def tile_read_power(W, act_cols, v_blp, v_bln, r_sense, vread):
+def tile_read_power(W, act_cols, v_blp, v_bln, r_sense, vread,
+                    sense="split", r_scale=1.0):
     """Exact read power per position, from the solved node voltages.
-    Returns a list of P floats in watts."""
+    Returns a list of P floats in watts. With sense='single', v_blp holds the
+    one bitline voltage and the negative cell is driven at -V."""
     M, K = len(W), len(W[0])
     P = len(act_cols[0])
-    rp = [[0.0] * K for _ in range(M)]
-    rn = [[0.0] * K for _ in range(M)]
-    for i in range(M):
-        for k in range(K):
-            _, _, a, b = cb.decompose_differential(W[i][k])
-            rp[i][k], rn[i][k] = a, b
+    rp, rn = cell_resistances(W, r_scale)
     out = []
+    if sense == "single":
+        for p in range(P):
+            pw = sum(v_blp[p][k] ** 2 / r_sense for k in range(K))
+            for i in range(M):
+                v = vread * act_cols[i][p]
+                for k in range(K):
+                    pw += (v - v_blp[p][k]) ** 2 / rp[i][k]
+                    pw += (-v - v_blp[p][k]) ** 2 / rn[i][k]
+            out.append(pw)
+        return out
     for p in range(P):
         pw = 0.0
         for k in range(K):
@@ -193,27 +222,33 @@ def tile_read_power(W, act_cols, v_blp, v_bln, r_sense, vread):
 def _worker(job):
     """One (layer, m-tile, k-tile, position-chunk) unit of work."""
     (layer, m0, m1, k0, k1, p0, W_list, act_list, r_sense, vread,
-     scale_tile, ngspice_bin) = job
+     scale_tile, ngspice_bin, sense, r_scale) = job
     t0 = time.time()
     try:
-        v_blp, v_bln = run_batched_netlist(W_list, act_list, r_sense, vread, ngspice_bin)
+        v_blp, v_bln = run_batched_netlist(W_list, act_list, r_sense, vread,
+                                           ngspice_bin, sense=sense, r_scale=r_scale)
     except Exception as e:
         return dict(layer=layer, m0=m0, m1=m1, k0=k0, k1=k1, p0=p0,
                     error=str(e)[:500], seconds=time.time() - t0)
 
     K = len(W_list[0])
     P = len(act_list[0])
-    powers = tile_read_power(W_list, act_list, v_blp, v_bln, r_sense, vread)
+    powers = tile_read_power(W_list, act_list, v_blp, v_bln, r_sense, vread,
+                             sense, r_scale)
 
+    g_lrs = G_LRS / r_scale
     spice_out, nodal_out = [], []
     for p in range(P):
         acts_p = [act_list[i][p] for i in range(len(act_list))]
-        nodal = cb.golden_array_matmul(W_list, acts_p, r_sense, vread)
+        nodal = nodal_currents(W_list, acts_p, r_sense, vread, sense, r_scale)
         for k in range(K):
-            i_spice = (v_blp[p][k] - v_bln[p][k]) / r_sense
+            if sense == "single":
+                i_spice = v_blp[p][k] / r_sense
+            else:
+                i_spice = (v_blp[p][k] - v_bln[p][k]) / r_sense
             # same recovery scaling benchmark_resnet18.analog_2t2r_forward uses
-            spice_out.append(i_spice / (vread * G_LRS) * scale_tile[k])
-            nodal_out.append(nodal[k] / (vread * G_LRS) * scale_tile[k])
+            spice_out.append(i_spice / (vread * g_lrs) * scale_tile[k])
+            nodal_out.append(nodal[k] / (vread * g_lrs) * scale_tile[k])
 
     s = np.asarray(spice_out); n = np.asarray(nodal_out)
     den = np.abs(n).sum()
@@ -255,7 +290,8 @@ def build_jobs(layers, args):
                     act_list = acts[m0:m1, p0:p1].tolist()
                     jobs.append((layer.name, m0, m1, k0, k1, p0, W_list, act_list,
                                  args.r_sense, args.vread,
-                                 scale[i, k0:k1].tolist(), args.ngspice_bin))
+                                 scale[i, k0:k1].tolist(), args.ngspice_bin,
+                                 args.sense, args.r_scale))
     return jobs
 
 
@@ -399,6 +435,29 @@ def self_test(ngspice_bin="ngspice"):
           f"loose upper bound {bound*1e6:.3f} uW")
     ok &= all(0 <= p <= bound * 1.001 for p in pw)
 
+    print("\n[3b] Single readout and r_scale: ngspice == nodal, power bounded")
+    nod_split = [nodal_currents(W, [acts[i][p] for i in range(M)], r_sense, vread)
+                 for p in range(P)]
+    gold = [cb.golden_array_matmul(W, [acts[i][p] for i in range(M)], r_sense, vread)
+            for p in range(P)]
+    same_gold = max(abs(a - b) for x, y in zip(nod_split, gold) for a, b in zip(x, y)) < 1e-15
+    worst = 0.0
+    for rs, sc in ((835.0, 100.0), (20.0, 1.0)):
+        vb, none = run_batched_netlist(W, acts, rs, vread, ngspice_bin,
+                                       sense="single", r_scale=sc)
+        for p in range(P):
+            nod = nodal_currents(W, [acts[i][p] for i in range(M)], rs, vread,
+                                 "single", sc)
+            for k in range(K):
+                den = max(abs(nod[k]), 1e-15)
+                worst = max(worst, abs(vb[p][k] / rs - nod[k]) / den * 100)
+        pws = tile_read_power(W, acts, vb, None, rs, vread, "single", sc)
+        bnd = M * K * 2 * (2 * vread) ** 2 / (R_LRS * sc)
+        ok &= none is None and all(0 <= q <= bnd * 1.001 for q in pws)
+    print(f"    nodal split == cb.golden_array_matmul: {same_gold}; "
+          f"single ngspice vs nodal worst {worst:.3e} %")
+    ok &= same_gold and worst < 1e-3
+
     print("\n[4] Timing model for the full run")
     t0 = time.time(); run_batched_netlist(W, acts, r_sense, vread, ngspice_bin)
     dt = time.time() - t0
@@ -440,6 +499,12 @@ def main():
     ap.add_argument("--tile-m", type=int, default=32)
     ap.add_argument("--tile-k", type=int, default=16)
     ap.add_argument("--r-sense", type=float, default=20.0)
+    ap.add_argument("--sense", default="split", choices=["split", "single"],
+                    help="split (default): two bitlines per column. single: "
+                         "sign-weighted, +V/-V wordlines, one bitline per "
+                         "column (match analog_eval.py --sense).")
+    ap.add_argument("--r-scale", type=float, default=1.0,
+                    help="Multiply every cell resistance (100 -> R_LRS 54.3 kohm).")
     ap.add_argument("--vread", type=float, default=0.1)
     ap.add_argument("--scale-mode", default="e8m0", choices=["e8m0", "fp8", "none"])
 

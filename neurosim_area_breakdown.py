@@ -1,62 +1,29 @@
 #!/usr/bin/env python3
-"""
-neurosim_area_breakdown.py
+"""neurosim_area_breakdown.py
 Component-wise chip area from a NeuroSim log, with the unaccounted remainder
 named rather than ignored.
-
-Why:
-An area improvement cannot be argued from a total. It needs a breakdown that
-closes, and a second run to difference against.
-
-What the residual is:
-The printed components are accumulated over tiles. ChipCalculateArea in
-Chip.cpp adds further global-level blocks after the tile loop that have no
-corresponding print statement. On the V1.4 source:
-
-    globalBuffer        global activation buffer, sized to the tile grid
-    GhTree / GBus       global H-tree or bus interconnect
-    maxPool             pooling units
-    Gaccumulation       global accumulation
-    GreLu / Gsigmoid    activation units
-
-That list is not assumed. The source is scanned for every statement adding to
-the area accumulator, so the answer comes from the installed version.
-
-Closure depends on weight precision. On VGG-8 at 65 nm the named components
-reach 95.3% of the chip total at 8-bit weights but only 30.2% at FP2, where
-the arrays are small and the per-tile footprint is mostly unused.
-
-What it does:
-  1. scans Chip.cpp for every statement adding to the area accumulator
-  2. parses a NeuroSim log for all area lines
-  3. subtracts, and reports the residual
-  4. with two or more logs, differences them component by component
 
 Usage:
     python3 neurosim_area_breakdown.py --log logs/b6_neurosim.log
     python3 neurosim_area_breakdown.py         --log logs/baseline.log --log logs/proposed.log         --names "baseline B=32 8b,proposed B=128 6b"
-    python3 neurosim_area_breakdown.py --log logs/b6_neurosim.log         --src ~/DNN_NeuroSim_V1.4/Inference_pytorch/NeuroSIM/Chip.cpp
-"""
+    python3 neurosim_area_breakdown.py --log logs/b6_neurosim.log         --src ~/DNN_NeuroSim_V1.4/Inference_pytorch/NeuroSIM/Chip.cpp"""
 import argparse
 import os
 import re
 import sys
 
-# Rather than hard-code NeuroSim's phrasing, which differs between versions and
-# contains internal colons that break naive patterns, match on the SHAPE of an
-# area line: a label, a colon, a number, and a unit.
+# NeuroSim's labels differ between versions and contain internal colons, so
+# match the shape of an area line instead: label, colon, number, unit.
 #
 #   ChipArea : 8.00561e+07um^2
 #   Chip total CIM array : 2.10312e+07um^2
 #   Total IC Area on chip (Global and Tile/PE local): 1.21411e+07um^2
 #   Total ADC (or S/As and precharger for SRAM) Area on chip : 1.53844e+07um^2
 #
-# The discriminator is the UNIT, not the label. Several components carry no
-# "area" or "array" token, for example
-#   "Total Other Peripheries (e.g. decoders, mux, switchmatrix, buffers, IC,
-#    pooling and activation units) on chip : 9.1e+06um^2"
-# so a label-keyed search drops them silently, which is indistinguishable from
-# genuinely absent silicon. Match any line ending in an area unit instead.
+# The discriminator is the unit, not the label. Some components carry no "area"
+# or "array" token at all, e.g. "Total Other Peripheries (e.g. decoders, mux,
+# switchmatrix, buffers, IC, pooling and activation units) on chip", so a
+# label-keyed search drops them silently. Match on the trailing area unit.
 AREA_LINE = re.compile(
     r"^\s*\|?\s*(?P<label>.+?)\s*:\s*"
     r"(?P<val>[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?P<unit>um\^?2|mm\^?2|m2)\s*$"
@@ -71,8 +38,7 @@ def parse_log(path):
 
     Returns (total, {label: value}, unit). The LAST occurrence of each label
     wins: NeuroSim prints per-layer blocks before the chip summary, so the
-    final occurrence is the chip-level one.
-    """
+    final occurrence is the chip-level one."""
     found, unit = {}, None
     for ln in open(path, errors="replace"):
         m = AREA_LINE.match(ln.rstrip())
@@ -94,9 +60,7 @@ def parse_log(path):
 
     if total is None:
         # A run that finishes but prints no chip-area total did not finish
-        # correctly. Substituting the largest component would produce a
-        # plausible-looking table from a failed run, which is worse than
-        # producing nothing.
+        # correctly.
         print(f"  [FAIL] {path}: no chip-area total line.")
         print(f"         {len(found)} component line(s) present, so the run")
         print("         terminated before writing its summary. Numbers from")
@@ -198,17 +162,13 @@ def main():
 
     frac = abs(resid) / total
     if frac < 0.02:
-        print("  Breakdown CLOSES. Report the components directly, against the")
-        print("  chip total.")
+        print("  Breakdown closes against the chip total.")
     elif frac < 0.25:
         print("  Breakdown nearly closes. The residual is the global-level")
         print("  blocks from section 1 that have no print statement: global")
         print("  buffer, H-tree or bus interconnect, pooling, global")
-        print("  accumulation, ReLU and sigmoid units.")
-        print()
-        print("  Report it as a named line -- 'global buffer, interconnect and")
-        print("  activation units' -- not as a tool limitation. It is real")
-        print("  silicon and it is in the total.")
+        print("  accumulation, ReLU and sigmoid units. This is real silicon")
+        print("  included in the chip total, not a parsing gap.")
     else:
         print("  Large residual. Before concluding anything, check that every")
         print("  printed component above was captured: a label whose text")
@@ -225,10 +185,9 @@ def main():
         return
 
     # -------------------------------------------------------------------
-    # Comparison. An area IMPROVEMENT cannot be argued from one run: it
-    # needs the same breakdown under two configurations, differenced
-    # component by component, so the saving can be attributed to the change
-    # that caused it rather than asserted.
+    # Comparison. An area improvement needs the same breakdown under two
+    # configurations, differenced component by component, so the saving can be
+    # attributed to the change that caused it.
     # -------------------------------------------------------------------
     names = (args.names.split(",") if args.names
              else [os.path.basename(p) for p in args.log])
@@ -279,10 +238,7 @@ def main():
         print("  total. A total that falls while the array grows means the")
         print("  saving came from converters, not from density.")
 
-        # Two totals are only comparable if they are composed the same way. A
-        # run whose printed components cover 95% of its total and one where
-        # they cover 24% are describing different things, and differencing
-        # them silently mixes a measured quantity with an unexplained one.
+        # Two totals are only comparable if they are composed the same way.
         rb = 1.0 - sum(base_parts.values()) / base_total
         rt = 1.0 - sum(p.values()) / tot
         if abs(rb - rt) > 0.10 or max(rb, rt) > 0.25:

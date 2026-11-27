@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
-"""
-Local backend for the ReRAM crossbar visualizer. Imports column_mac_test.py
+"""Local backend for the ReRAM crossbar visualizer. Imports column_mac_test.py
 and crossbar_array_test.py DIRECTLY -- every number this server returns
 comes from the same validated code used throughout the SPICE debugging
 session, not a reimplementation.
 
-Two execution engines, selectable per-request:
-  - "golden": fast, pure-Python nodal-analysis model. No ngspice needed.
-  - "ngspice": generates the real dynamic program-then-read netlist and
-    runs it through actual ngspice. Slower (real transient simulation),
-    but this is actual device physics, not an approximation.
-
 Run:
     pip install -r requirements.txt
     python3 server.py --osdi /path/to/rram_v_1_0_0.osdi --ngspice-bin /usr/local/bin/ngspice
-    # then open http://localhost:5057 in a browser
-"""
+    # then open http://localhost:5057 in a browser"""
 import argparse
 import json
 import os
@@ -63,13 +55,10 @@ def index():
 
 
 # ---------------------------------------------------------------------------
-# Vendored frontend dependencies
-# index.html used to <script src> these straight from unpkg. When that is
-# blocked or offline the browser renders a blank white page and says nothing,
-# because a failed script tag is silent. Serving them through here means the
-# first successful load caches them to ./vendor/ and every later run works
-# offline; uncached assets redirect to the CDN so nothing breaks
-# for someone who does have internet.
+# A failed script tag is silent, so when unpkg is blocked or offline the page
+# renders blank with no error. Serving them here caches them to ./vendor/ on
+# first successful load so later runs work offline; uncached assets redirect to
+# the CDN.
 # ---------------------------------------------------------------------------
 VENDOR_FILES = {
     "react.js": "https://unpkg.com/react@18/umd/react.production.min.js",
@@ -410,11 +399,9 @@ def _sweep_point(M, K, r_sense, vread, utilization, seed):
     """SNR of the analog crossbar vs the digital-exact FP2 dot product for one
     (M, K, r_sense) operating point.
 
-    NOTE ON WHAT THIS IS: the weight matrix is SYNTHETIC -- random FP2 levels
-    at the requested utilization -- and the activations are uniform random.
     That makes the sweep instant and dependency-free, and the SHAPE of the
-    r_sense / M curves is governed by the resistive-divider physics rather
-    than by which particular weights are loaded, so the trends transfer. The
+    r_sense / M curves is governed by the resistive-divider physics rather than
+    by which particular weights are loaded, so the trends transfer. The
     absolute dB values do NOT transfer to a real layer: real activations are
     sparse and heavy-tailed post-ReLU. For real per-layer numbers, launch
     benchmark_resnet18.py from the Jobs panel."""

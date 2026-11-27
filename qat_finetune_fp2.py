@@ -1,66 +1,9 @@
 #!/usr/bin/env python3
-"""
-qat_finetune_fp2.py
-Quantization-aware fine-tuning (QAT) for FP2-E1M0 weights, reproducing the
-training recipe the FP2 paper actually uses to get its headline "close to
-FP32" accuracy numbers (Table V/VI) -- as opposed to the post-training
-quantization (PTQ) regime that benchmark_resnet18.py measures, which the
-paper's own Table XI shows collapses accuracy (69.77% -> 28.02% on ResNet-18
-with no fine-tuning).
-
-Why this script exists:
-benchmark_resnet18.py answers "how much error does my crossbar add on top of
-FP2 quantization?" -- a *circuit fidelity* question, correctly answered with
-a frozen pretrained checkpoint. It cannot answer "how close to FP32 can FP2
-get?", because that question is only meaningful after the network has been
-given a chance to adapt its weights to the quantizer. That adaptation is
-what this script does.
-
-the RECIPE (matching the paper as closely as is reproducible)
-  * FP2-E1M0 weight levels {-1, -0.5, 0, +0.5, +1}, identical to
-    crossbar_array_test.quantize_to_fp2 (asserted in --self-test).
-  * Block floating point: every 32 CONSECUTIVE weights along the reduction
-    axis (Cin*Kh*Kw, for a fixed output channel) share one scale. This is
-    the same block partition benchmark_resnet18.weight_scale_factor uses,
-    so a checkpoint fine-tuned here is quantized identically when it is fed
-    back into the crossbar benchmark.
-  * The shared scale is itself quantized to 8 bits. Default is E8M0
-    (power-of-two, rounded UP so |w|/scale <= 1 always holds), which is what
-    makes the scale multiply a shift in hardware. --scale-mode fp8 gives a
-    linear 8-bit mantissa scale; --scale-mode none leaves it in FP32 (useful
-    for isolating how much accuracy the scale quantization itself costs).
-  * Straight-through estimator (STE) on the backward pass: the forward uses
-    the quantized weight, the backward passes gradient straight to the FP32
-    master weight. Master weights stay FP32; only the *forward* is fake-
-    quantized. This is the standard and the paper's approach.
-  * BF16 backward pass via torch.autocast (--bf16), matching the paper's
-    mixed-precision fine-tuning. Off by default because CPU bf16 autocast is
-    slower than fp32 on most machines; turn it on for a CUDA GPU.
-  * First and last layers left UNCOMPRESSED (paper's stated setup, and the
-    usual practice -- the stem conv sees raw pixels and the classifier head
-    is tiny, so quantizing them costs accuracy for almost no memory win).
-    --quantize-first-last disables this exemption to expose the cost.
-
-What it reports:
-A three-row table directly comparable to the paper's Table V/XI structure:
-
-    FP32 baseline          <- the unmodified checkpoint
-    FP2 PTQ (no finetune)  <- same weights, quantizer switched on, no training
-    FP2 QAT (N epochs)     <- after fine-tuning
-                              => "improvement from QAT" = QAT - PTQ
-
-The fine-tuned FP32 master weights are saved as a plain ResNet-18 state_dict,
-so the crossbar benchmark can be re-run on them immediately to check whether
-QAT also improves the *analog* SNR numbers (it should: QAT pushes weights
-toward the representable levels, which raises cell utilization and lowers the
-quantization residual the crossbar has to carry).
-
-Usage:
+"""Usage:
     # 0) No data / no torchvision datasets needed -- verifies the quantizer,
     #    the STE gradient path, and a full train step on random tensors:
     python3 qat_finetune_fp2.py --self-test
 
-    # 1) CIFAR-10 QAT (the paper's Table V setup; downloads ~170MB once):
     python3 qat_finetune_fp2.py --dataset cifar10 --data-dir ./data --download         --epochs 10 --batch-size 128 --lr 0.01         --out-checkpoint resnet18_cifar10_fp2qat.pth
 
     # 1b) Start from an FP32-trained CIFAR checkpoint instead of training one
@@ -74,8 +17,7 @@ Usage:
     python3 qat_finetune_fp2.py --dataset imagefolder         --data-dir /path/to/imagenet --checkpoint resnet18_pretrained.pth         --arch imagenet --epochs 3 --batch-size 64 --lr 0.001         --out-checkpoint resnet18_imagenet_fp2qat.pth
 
     # 3) Feed the result back into the crossbar benchmark:
-    python3 benchmark_resnet18.py --checkpoint resnet18_cifar10_fp2qat.pth         --cifar-arch --num-classes 10 --max-positions 32         --out-csv results_qat.csv
-"""
+    python3 benchmark_resnet18.py --checkpoint resnet18_cifar10_fp2qat.pth         --cifar-arch --num-classes 10 --max-positions 32         --out-csv results_qat.csv"""
 import argparse
 import copy
 import csv
@@ -126,8 +68,7 @@ def quantize_scale(scale, mode="e8m0"):
            (roughly E4M3-ish granularity); finer than e8m0 but the multiply
            is no longer a pure shift in hardware.
     none : leave the scale in FP32 (not hardware-realistic; use to isolate
-           how much accuracy the 8-bit scale itself costs).
-    """
+           how much accuracy the 8-bit scale itself costs)."""
     if mode == "none":
         return scale
     exp = torch.ceil(torch.log2(scale.clamp_min(EPS)))
@@ -145,21 +86,9 @@ def quantize_scale(scale, mode="e8m0"):
 def fp2_fake_quant(w, block_size=DEFAULT_BLOCK, scale_mode="e8m0"):
     """Fake-quantize a weight tensor to FP2-E1M0 with per-block shared scales.
 
-    w is [Cout, ...]; blocks are `block_size` consecutive elements along the
-    FLATTENED reduction axis (Cin*Kh*Kw) for a fixed output channel, which is
-    exactly the (m0:m1, k) slice that benchmark_resnet18.weight_scale_factor
-    scales and that one crossbar tile physically holds.
-
     Returns (w_dequant, scale) where w_dequant has the same shape/dtype as w
     and only ever contains values of the form level * scale, level in
-    {-1,-.5,0,.5,1}.
-
-    The trailing partial block (when Cin*Kh*Kw is not a multiple of 32, e.g.
-    the 3*3*3=27-element stem conv) gets its own scale over just the elements
-    it actually contains -- zero-padding it would drag the block's max-abs
-    down only if the padding were larger than the real weights, which it
-    isn't, but computing the max over real elements only is unambiguous.
-    """
+    {-1,-.5,0,.5,1}."""
     cout = w.shape[0]
     flat = w.reshape(cout, -1)
     m = flat.shape[1]
@@ -190,14 +119,7 @@ def fp2_fake_quant(w, block_size=DEFAULT_BLOCK, scale_mode="e8m0"):
 
 
 class _FP2QuantSTE(torch.autograd.Function):
-    """Forward = fake-quantized weight. Backward = identity (straight-through).
-
-    A plain identity STE is exactly right here and does NOT need the usual
-    |w|>1 gradient-clipping mask, because the scale is derived from the
-    block's own max-abs: w/scale is in [-1,1] by construction for every
-    element, so no weight is ever outside the representable range and there
-    is no saturated region whose gradient should be killed.
-    """
+    """Forward = fake-quantized weight. Backward = identity (straight-through)."""
 
     @staticmethod
     def forward(ctx, w, block_size, scale_mode):
@@ -210,11 +132,8 @@ class _FP2QuantSTE(torch.autograd.Function):
 
 
 class FP2Conv2d(nn.Conv2d):
-    """Conv2d whose forward uses FP2-quantized weights while the stored
-    parameter stays FP32 (the "master weight"). Subclassing nn.Conv2d rather
-    than wrapping it keeps every state_dict key identical to a stock
-    torchvision ResNet-18, so the saved checkpoint drops straight into
-    benchmark_resnet18.py with no key remapping."""
+    """Conv2d whose forward uses FP2-quantized weights while the stored parameter
+    stays FP32 (the "master weight")."""
 
     block_size = DEFAULT_BLOCK
     scale_mode = "e8m0"
@@ -254,15 +173,7 @@ def convert_to_fp2(model, block_size=DEFAULT_BLOCK, scale_mode="e8m0",
                    quantize_first_last=False, verbose=True):
     """In-place: replace every Conv2d (and the Linear head, if requested)
     with its FP2 counterpart, preserving weights. Returns the list of
-    quantized layer names.
-
-    First conv and final Linear are skipped by default -- this is the paper's
-    stated setup ("the first and last layers are kept at full precision"),
-    and it is not a fudge: those two layers are a rounding error of the
-    parameter count (conv1 is 9.4k of ResNet-18's 11.7M weights, 0.08%) but
-    carry disproportionate accuracy, since conv1 sees un-normalized raw pixel
-    statistics and the head's logit margins are directly what argmax reads.
-    """
+    quantized layer names."""
     conv_names = [n for n, m in model.named_modules() if isinstance(m, nn.Conv2d)]
     linear_names = [n for n, m in model.named_modules() if isinstance(m, nn.Linear)]
 
@@ -316,11 +227,8 @@ def set_quant_enabled(model, flag):
 
 
 def quantization_stats(model):
-    """Fraction of FP2 cells that are non-zero, and the residual (how far the
-    FP32 master weights sit from their quantized values). Both are direct
-    predictors of what the crossbar benchmark will report: nonzero fraction
-    == cell utilization, residual == the quantization noise floor that
-    bounds SNR_digital."""
+    """Fraction of FP2 cells that are non-zero, and the residual (how far the FP32
+    master weights sit from their quantized values)."""
     total, nonzero, num, den = 0, 0, 0.0, 0.0
     for m in model.modules():
         if isinstance(m, (FP2Conv2d, FP2Linear)):
@@ -339,11 +247,8 @@ def quantization_stats(model):
 # Model + data
 # =============================================================================
 def build_resnet18(arch, num_classes):
-    """arch='cifar' uses the standard CIFAR ResNet-18 stem (3x3 stride-1 conv,
-    no maxpool). Running the ImageNet stem on 32x32 inputs downsamples to 8x8
-    before layer1 even starts and costs several points of accuracy -- this is
-    the single most common reason CIFAR ResNet-18 numbers come out ~4-6 points
-    below published ones."""
+    """arch='cifar' uses the standard CIFAR ResNet-18 stem (3x3 stride-1 conv, no
+    maxpool)."""
     if not TORCHVISION_AVAILABLE:
         raise RuntimeError("torchvision required to build ResNet-18")
     model = tv_models.resnet18(weights=None, num_classes=num_classes)
@@ -472,11 +377,9 @@ def train_epoch(model, loader, opt, sched, device, bf16=False, log_every=50, epo
 
 
 def save_master_state_dict(model, path, meta):
-    """Saves the FP32 master weights under stock ResNet-18 key names, so the
-    file loads into a plain torchvision resnet18 (and therefore into
-    benchmark_resnet18.py) with no remapping. The quantizer is a *forward*
-    transform -- it is fully reproducible from these weights, so there is
-    nothing quantized to store."""
+    """Saves the FP32 master weights under stock ResNet-18 key names, so the file
+    loads into a plain torchvision resnet18 (and therefore into
+    benchmark_resnet18.py) with no remapping."""
     sd = {k: v.detach().cpu() for k, v in model.state_dict().items()}
     torch.save(sd, path)
     with open(os.path.splitext(path)[0] + "_meta.json", "w") as f:
@@ -649,6 +552,10 @@ def main():
     ap.add_argument("--max-train-images", type=int, default=0, help="0 = full train set")
     ap.add_argument("--max-eval-images", type=int, default=0, help="0 = full test set")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--select", default="best", choices=["best", "last"],
+                    help="Which QAT epoch to keep: best = highest test accuracy "
+                         "(test-set selection, the original behaviour); last = "
+                         "final epoch (no test-set selection).")
     args = ap.parse_args()
 
     if not TORCH_AVAILABLE:
@@ -726,10 +633,7 @@ def main():
                   f"loss={loss:.4f} train={tracc:.2f}% test={acc:.2f}%")
 
     # ---- save the CONTROL checkpoint ------------------------------------
-    # This must happen before convert_to_fp2 touches anything. It is the only
-    # way to later run benchmark_resnet18.py on the pre-QAT weights of the
-    # same architecture -- the control that isolates what QAT actually did to
-    # the crossbar metrics, as opposed to what changing model/dataset did.
+    # This must happen before convert_to_fp2 touches anything.
     if args.save_fp32_checkpoint:
         sd = {k: v.detach().cpu() for k, v in model.state_dict().items()}
         torch.save(sd, args.save_fp32_checkpoint)
@@ -773,7 +677,10 @@ def main():
               f"test={acc:.2f}% util={util:.1f}% resid={resid:.1f}% lr={lr_now:.5f}")
         history.append(dict(epoch=ep, loss=loss, train_acc=tracc, test_acc=acc,
                             cell_utilization_pct=util, quant_residual_pct=resid, lr=lr_now))
-        if acc > best_acc:
+        # --select best keeps the epoch with the highest TEST accuracy (the
+        # behaviour that produced python/qat_b*.pth); --select last keeps the
+        # final epoch, so the test set plays no part in choosing the model.
+        if args.select == "last" or acc > best_acc:
             best_acc = acc
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
@@ -801,7 +708,7 @@ def main():
         block_size=args.block_size, scale_mode=args.scale_mode,
         quantize_first_last=args.quantize_first_last,
         epochs=args.epochs, pretrain_epochs=args.pretrain_epochs,
-        lr=args.lr, batch_size=args.batch_size, bf16=args.bf16, seed=args.seed,
+        lr=args.lr, batch_size=args.batch_size, bf16=args.bf16, seed=args.seed, select=args.select,
         acc_fp32=acc_fp32, acc_fp2_ptq=acc_ptq, acc_fp2_qat=acc_qat,
         cell_utilization_ptq=util_ptq, cell_utilization_qat=util_qat,
         quant_residual_ptq=resid_ptq, quant_residual_qat=resid_qat,

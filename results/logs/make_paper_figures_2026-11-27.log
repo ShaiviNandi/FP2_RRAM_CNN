@@ -1,0 +1,28 @@
+ReRAM_States
+  wrote ../FP2_ReRAM_CNN_Paper/ReRAM_States.png / .pdf
+fig2: computing 1/alpha over the deployed networks (12 checkpoints)...
+  wrote ../FP2_ReRAM_CNN_Paper/fig2_loading_attenuation.png / .pdf
+fig3
+  wrote ../FP2_ReRAM_CNN_Paper/fig3_energy_breakdown.png / .pdf
+fig4
+  wrote ../FP2_ReRAM_CNN_Paper/fig4_pareto.png / .pdf
+fig6
+  wrote ../FP2_ReRAM_CNN_Paper/fig6_qat_history.png / .pdf
+fig8
+  wrote ../FP2_ReRAM_CNN_Paper/fig8_variability.png / .pdf
+
+NUMBERS FOR THE TEXT
+  fig2  M= 32: mean 90.2% of the ideal current reaches the sense node (5-95%: 85.5-96.1%), 1046016 bitlines, 3 network(s)
+  fig2  M= 64: mean 84.2% of the ideal current reaches the sense node (5-95%: 76.8-93.2%), 523008 bitlines, 3 network(s)
+  fig2  M=128: mean 76.6% of the ideal current reaches the sense node (5-95%: 64.6-89.0%), 262272 bitlines, 3 network(s)
+  fig2  M=256: mean 67.4% of the ideal current reaches the sense node (5-95%: 49.9-81.7%), 133248 bitlines, 3 network(s)
+  fig3  M= 32: ADC 76.1%  drivers 11.9%  multiply 8.9%  rest 3.1%  0.0525 pJ/MAC
+  fig3  M= 64: ADC 68.0%  drivers 21.3%  multiply 8.0%  rest 2.7%  0.0294 pJ/MAC
+  fig3  M=128: ADC 56.1%  drivers 35.1%  multiply 6.6%  rest 2.3%  0.0185 pJ/MAC
+  fig3  M=256: ADC 41.5%  drivers 51.9%  multiply 4.9%  rest 1.7%  0.0138 pJ/MAC
+  fig4  M= 32: 38.1 TOPS/W  raw 82.73+/-1.08  calibrated 92.14+/-0.27  ceiling 92.35
+  fig4  M= 64: 68.0 TOPS/W  raw 56.94+/-0.38  calibrated 92.24+/-0.20  ceiling 92.40
+  fig4  M=128: 108.1 TOPS/W  raw 24.23+/-2.33  calibrated 91.96+/-0.19  ceiling 92.21
+  fig4  M=256: 145.2 TOPS/W  raw 11.80+/-2.75  calibrated 91.86+/-0.22  ceiling 92.03
+
+Figures in /mnt/c/Users/shaiv/OneDrive - iiit-b/Desktop/IIITB/Projects/CiM/FP2_ReRAM_CNN_Paper; previous versions in /mnt/c/Users/shaiv/OneDrive - iiit-b/Desktop/IIITB/Projects/CiM/FP2_ReRAM_CNN_Paper/backup_figs_2026-11-27

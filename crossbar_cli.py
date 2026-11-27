@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""
-Single-run crossbar CLI: pick M, K, weights, activations, and topology
+"""Single-run crossbar CLI: pick M, K, weights, activations, and topology
 (1T1R or 2T2R), and see the DIGITAL (exact, intended) output next to the
 ANALOG (circuit-realistic, includes shared-Rsense loading, and for 1T1R
 the sign-loss limitation) output, per column.
 
-This is the fast golden-model path (no ngspice needed) -- use it to
-explore the design space quickly. For a real device-physics run, feed
-the same W/activations into crossbar_array_test.py's netlist builders.
+For a real device-physics run, feed the same W/activations into
+crossbar_array_test.py's netlist builders.
 
 Usage examples:
     # 4x3 array, random FP2 weights, all-ones activations, 2T2R
@@ -17,12 +15,11 @@ Usage examples:
     python3 crossbar_cli.py --m 4 --k 3 --topology 1t1r
 
     # Explicit weight matrix (rows separated by ';', values by ',')
-    python3 crossbar_cli.py --weights "1,-1,0.5;-0.5,0.5,0;0.5,0,-1;0,1,0.5" \\
+    python3 crossbar_cli.py --weights "1,-1,0.5;-0.5,0.5,0;0.5,0,-1;0,1,0.5" \
         --activations "1,1,1,1" --topology 2t2r
 
     # Random activations instead of all-ones
-    python3 crossbar_cli.py --m 8 --k 4 --activations random --topology 2t2r
-"""
+    python3 crossbar_cli.py --m 8 --k 4 --activations random --topology 2t2r"""
 import argparse
 import random
 import sys
@@ -101,9 +98,6 @@ def main():
         bitlines = K
 
     g_lrs = 1.0 / cb.col.R_FOR_MAGNITUDE[1.0]
-    # Recover the analog result back into the same units as the digital
-    # dot product (divide out the current->weighted-sum scale factor) --
-    # this is what makes the comparison directly readable.
     analog_recovered = [g / (args.vread * g_lrs) for g in golden]
 
     print(f"Physical cells: {cell_count}   Bitlines/TIA channels needed: {bitlines}")

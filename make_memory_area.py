@@ -1,25 +1,10 @@
 #!/usr/bin/env python3
-"""
-make_memory_area.py
+"""make_memory_area.py
 Weight-array silicon footprint for one network held fully resident, across
 three storage technologies.
 
-Areas are cell counts times cell area, nothing else. Periphery, converters,
-interconnect and global buffer are excluded, so these are ARRAY areas and not
-chip areas. The distinction matters: at 2-bit weights the array is a small
-fraction of a finished die, and a cell-level density ratio does not carry over
-to a chip-level one. The figure is annotated to that effect.
-
-Cell areas:
-  1T1R ReRAM  40 F2  -- bracketed by 31 F2 at 90 nm (Shim, SSC-L 2020) and
-                        84 F2 at 40 nm (1 Mb macro), valid at R_LRS >~ 6 kOhm
-  6T SRAM    140 F2  -- below the 150-200 F2 measured range in Shim 2020, so
-                        the SRAM columns are understated and the comparison is
-                        conservative
-
 Usage
-    python3 make_memory_area.py --outdir paper/figures
-"""
+    python3 make_memory_area.py --outdir paper/figures"""
 import argparse
 import os
 
@@ -41,16 +26,31 @@ def um2_per_f2(f_nm=F_NM):
     return f * f
 
 
-def areas(n_weights):
+SCALE_BITS = 8          # one E8M0 shared scale per block
+ALPHA_BITS = 4          # one 4-bit correction code per bitline (ReRAM design only)
+
+
+def areas(n_weights, sram_block=32, cim_block=128):
+    """Every design pays for its block scales.
+
+    sram_block: block size of the digital FP2 baseline (32 per the FP2 spec,
+                so 2 + 8/32 = 2.25 bits/weight).
+    cim_block:  block size of the ReRAM design (B = M = 128 in the headline).
+                Its scales live in SRAM next to the crossbar."""
     a = um2_per_f2()
+    mm2 = lambda cells, f2: cells * f2 * a * 1e-6
+    # The ReRAM design also stores one correction code per bitline, i.e. per
+    # block of cim_block weights, in the same SRAM as the scale.
+    scales_cim = n_weights * (SCALE_BITS + ALPHA_BITS) / cim_block
     return {
         # FP32 in SRAM: 32 bits per weight.
-        "SRAM, FP32": (n_weights * 32 * CELL_F2_SRAM * a * 1e-6, C_SRAM),
-        # FP2 in SRAM: 2 bits per weight in the array. The shared E8M0 scale
-        # adds 0.25 bit per weight and is held separately.
-        "SRAM, FP2": (n_weights * 2 * CELL_F2_SRAM * a * 1e-6, C_SRAM2),
-        # 2T2R: two cells per weight, one per polarity.
-        "ReRAM 2T2R, FP2": (n_weights * 2 * CELL_F2_RERAM * a * 1e-6, C_RERAM),
+        "SRAM, FP32": (mm2(n_weights * 32, CELL_F2_SRAM), C_SRAM),
+        # FP2 in SRAM: 2 bits per weight plus the shared scale.
+        "SRAM, FP2": (mm2(n_weights * (2 + SCALE_BITS / sram_block),
+                          CELL_F2_SRAM), C_SRAM2),
+        # 2T2R: two cells per weight, one per polarity, plus SRAM scales.
+        "ReRAM 2T2R, FP2": (mm2(n_weights * 2, CELL_F2_RERAM)
+                            + mm2(scales_cim, CELL_F2_SRAM), C_RERAM),
     }
 
 
@@ -58,10 +58,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", type=int, default=11_157_504)
     ap.add_argument("--outdir", default="paper/figures")
+    ap.add_argument("--sram-block", type=int, default=32,
+                    help="Block size of the FP2 SRAM baseline (FP2 spec: 32).")
+    ap.add_argument("--cim-block", type=int, default=128,
+                    help="Block size of the ReRAM design (headline: B = M = 128).")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
 
-    A = areas(args.weights)
+    A = areas(args.weights, args.sram_block, args.cim_block)
 
     if args.self_test:
         r = A["ReRAM 2T2R, FP2"][0]
@@ -70,8 +74,11 @@ def main():
               f"({A['SRAM, FP2'][0]/r:.2f}x)")
         print(f"  SRAM FP32        {A['SRAM, FP32'][0]:8.2f} mm2  "
               f"({A['SRAM, FP32'][0]/r:.2f}x)")
-        assert abs(r - 3.77) < 0.02, r
-        assert abs(A["SRAM, FP2"][0] - 13.20) < 0.05
+        if (args.sram_block, args.cim_block) == (32, 128):
+            # 3.77 mm2 of cells + 0.62 mm2 of SRAM (8-bit scale + 4-bit
+            # correction code per 128 weights)
+            assert abs(r - 4.39) < 0.02, r
+            assert abs(A["SRAM, FP2"][0] - 14.85) < 0.05      # 2.25 bit/weight
         assert abs(A["SRAM, FP32"][0] - 211.20) < 0.5
         print("  SELF-TEST PASSED")
         return

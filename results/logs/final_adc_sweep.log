@@ -1,0 +1,52 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== ADC sweep: python/qat_b32.pth, B=32, 10000 images, full scale: calibrated ===
+           4-bit:  79.91%
+           5-bit:  91.45%
+           6-bit:  92.20%
+           8-bit:  92.45%
+  exact (no ADC):  92.42%
+
+=== ADC sweep: python/qat_b64.pth, B=64, 10000 images, full scale: calibrated ===
+           4-bit:  79.38%
+           5-bit:  91.84%
+           6-bit:  92.51%
+           8-bit:  92.41%
+  exact (no ADC):  92.47%
+
+=== ADC sweep: python/qat_b128.pth, B=128, 10000 images, full scale: calibrated ===
+           4-bit:  76.25%
+           5-bit:  91.58%
+           6-bit:  92.72%
+           8-bit:  92.75%
+  exact (no ADC):  92.81%
+
+=== ADC sweep: python/qat_b256.pth, B=256, 10000 images, full scale: calibrated ===
+           4-bit:  85.52%
+           5-bit:  91.33%
+           6-bit:  92.31%
+           8-bit:  92.38%
+  exact (no ADC):  92.43%
+
+==============================================================================
+DOES A TALLER TILE DEMAND A WIDER ADC?
+==============================================================================
+Top-1 (%) after gain calibration
+  B\bits        4        5        6        8    exact
+------------------------------------------------------------------------------
+      32    79.91    91.45    92.20    92.45    92.42
+      64    79.38    91.84    92.51    92.41    92.47
+     128    76.25    91.58    92.72    92.75    92.81
+     256    85.52    91.33    92.31    92.38    92.43
+------------------------------------------------------------------------------
+Read down a column: if the bits needed to stay within ~1 pt of exact grow with B,
+the ADC energy saved by amortising over more rows is partly handed back, because
+SAR energy scales as 2^N. The net efficiency curve in hw_model assumed a FIXED
+8-bit converter at every B -- if this table says otherwise, that curve needs redoing
+with per-B ADC resolution, and the 2.8x figure will shrink.
+
+Wrote results/csv/final_adc_sweep.csv

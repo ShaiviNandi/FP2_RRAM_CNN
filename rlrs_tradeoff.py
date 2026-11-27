@@ -1,44 +1,13 @@
 #!/usr/bin/env python3
-"""
-rlrs_tradeoff.py
+"""rlrs_tradeoff.py
 Where should R_LRS sit? One table combining what the device costs in silicon
 against what it buys in signal.
-
-The tension:
-R_LRS pulls two ways at once, which is why a single operating point cannot be
-defended and a sweep is the actual result.
-
-  LOW  R_LRS -> large read current
-               -> wide 1T1R select transistor -> large cell, large chip
-               -> large R_s * G_col           -> large loading error
-               -> but strong signal for the ADC to resolve
-
-  HIGH R_LRS -> small current, compact cell, small loading error
-               -> but weak signal, so ADC quantisation and read noise matter
-                  more
-
-The per-column calibration removes the loading ERROR but not the CURRENT. The
-current still flows, still dissipates, still sets the transistor width. So the
-calibration does not fix R_LRS: it removes accuracy from the list of reasons
-to pick a high one, leaving area and signal.
-
-WHAT this SCRIPT REPORTS AT EACH R_LRS
-  from first principles   read current per cell, column current, the select
-                          transistor width NeuroSim would demand, and the
-                          uncorrected loading attenuation
-  from analog_eval        end-to-end CIFAR-10 accuracy, raw and calibrated,
-                          plus readout SNR             (--accuracy)
-  from NeuroSim           chip area, energy, TOPS/W, TOPS/mm2   (--neurosim)
-
-The first block always runs and needs nothing installed. The other two are
-opt-in because they are slow.
 
 Usage:
     python3 rlrs_tradeoff.py --self-test
     python3 rlrs_tradeoff.py                      # analysis only, instant
     python3 rlrs_tradeoff.py --accuracy --max-images 2000
-    NEUROSIM_DIR=~/DNN_NeuroSim_V1.4 python3 rlrs_tradeoff.py         --accuracy --neurosim --out-csv rlrs_tradeoff.csv
-"""
+    NEUROSIM_DIR=~/DNN_NeuroSim_V1.4 python3 rlrs_tradeoff.py         --accuracy --neurosim --out-csv rlrs_tradeoff.csv"""
 import argparse
 import csv
 import math
@@ -49,18 +18,17 @@ import sys
 # Device and circuit constants, matching ARCHITECTURE.md.
 R_MID_RATIO = 1099.8 / 542.8      # MID sits at this multiple of LRS
 R_HRS_DEFAULT = 218587.2
-# On/off ratio of the measured device. Sweeping R_LRS with R_HRS FIXED silently
-# destroys the format: at R_LRS = 50k the ratio falls to 4.4 and the three FP2
-# levels stop being distinguishable, so even the digital baseline collapses to
-# chance. That is a real device failure, not a simulation bug, but it is not the
-# experiment intended. Holding the RATIO constant sweeps the device the way a
-# process engineer would actually move it.
+# On/off ratio of the measured device. Sweeping R_LRS with R_HRS fixed
+# destroys the format: at R_LRS = 50k the ratio falls to 4.4, the three FP2
+# levels stop being distinguishable and even the digital baseline drops to
+# chance. That is a real device limit rather than a simulation artefact, but
+# it is not the intended experiment. Holding the ratio constant moves the
+# device along the axis a process engineer would.
 ONOFF_RATIO = 218587.2 / 542.8
 R_SENSE, VREAD = 20.0, 0.1
 
 # NeuroSim's own sizing anchor: at R_LRS = 542.8 ohm it demands a 127.28F
-# select transistor against a 12F default. Width scales with the current the
-# cell must pass, hence inversely with resistance.
+# select transistor against a 12F default.
 ANCHOR_R, ANCHOR_W = 542.8, 127.28
 DEFAULT_CELL_W = 12.0
 
@@ -68,17 +36,12 @@ DEFAULT_CELL_W = 12.0
 # =============================================================================
 def analytic(r_lrs, m_rows, r_hrs=R_HRS_DEFAULT, r_sense=R_SENSE, vread=VREAD,
              frac_on=0.4):
-    """First-principles consequences of choosing this R_LRS.
-
-    frac_on is the fraction of cells in a column sitting in a conducting state.
-    Post-ReLU sparsity and the FP2 level distribution put this near 0.4; it is
-    a parameter rather than a constant because the answer depends on it.
-    """
+    """First-principles consequences of choosing this R_LRS."""
     g_lrs, g_mid, g_hrs = 1.0 / r_lrs, 1.0 / (r_lrs * R_MID_RATIO), 1.0 / r_hrs
     i_cell = vread * g_lrs
 
     # Column conductance: conducting cells split between LRS and MID, the rest
-    # at HRS. This is the term the calibration divides out.
+    # at HRS.
     n_on = m_rows * frac_on
     g_col = 0.5 * n_on * g_lrs + 0.5 * n_on * g_mid + (m_rows - n_on) * g_hrs
     attenuation = 1.0 / (1.0 + r_sense * g_col)
@@ -102,18 +65,10 @@ def analytic(r_lrs, m_rows, r_hrs=R_HRS_DEFAULT, r_sense=R_SENSE, vread=VREAD,
 
 # =============================================================================
 def run_accuracy(r_lrs, args):
-    """End-to-end accuracy at this R_LRS via analog_eval.
-
-    analog_eval derives its resistances from module constants, so they are
-    overridden in a subprocess rather than mutated in-process. Keeping each
-    point in its own process also means one failure cannot corrupt the rest.
-    """
+    """End-to-end accuracy at this R_LRS via analog_eval."""
     # G_LRS is derived from R_LRS at import time and is used to convert
     # bitline current back into a weight value:
     #     out = i / (vread * G_LRS) * block_scale
-    # Setting R_LRS alone leaves G_LRS stale, rescaling every output by the
-    # ratio of old to new resistance and driving all modes to chance, including
-    # the digital baseline, which contains no crossbar. Both must be set.
     code = (
         "import sys, analog_eval as ae;"
         f"ae.R_LRS={r_lrs}; ae.R_MID={r_lrs * R_MID_RATIO}; "
@@ -145,8 +100,7 @@ def run_accuracy(r_lrs, args):
               f"see rlrs_acc_{r_lrs:g}.log")
     elif acc.get("ideal") is not None and acc["ideal"] < 20.0:
         # The digital baseline contains no crossbar, so it cannot legitimately
-        # sit at chance. If it does, a derived constant is stale and every
-        # number from this point is meaningless.
+        # sit at chance.
         print(f"    [ERROR] digital baseline at {acc['ideal']:.2f}% at "
               f"R={r_lrs:g} -- chance. If the on/off ratio here is small "
               f"the DEVICE has failed and that is a real result; if the ratio "

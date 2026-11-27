@@ -1,0 +1,1488 @@
+activations: 4-bit, clip 99.99
+
+=== 0 self-tests ===  21:02
+all PASSED
+
+=== 1 W9: FP32 accuracy ===  21:02
+FP32 python/resnet18_cifar10_fp32.pth: 92.36% on 10000 test images (3s)
+
+=== 2 W11: stored-alpha bits (float, 4, 6, 8), 4-bit activations ===  21:02
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: float
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (34s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.62%  (69s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.14%  (77s)
+  raw analog cost                       : -10.48 pts
+  after gain calibration                :  +0.04 pts (recovered +10.52)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  60.78%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.08%  (45s)
+  raw analog cost                       : -31.58 pts
+  after gain calibration                :  -0.28 pts (recovered +31.30)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  14.05%  (30s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.34%  (32s)
+  raw analog cost                       : -78.35 pts
+  after gain calibration                :  -0.06 pts (recovered +78.29)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.02%  (27s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.81%  (26s)
+  raw analog cost                       : -82.10 pts
+  after gain calibration                :  -0.31 pts (recovered +81.79)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       81.62  -10.48       92.14   +0.04     +10.52
+   64        92.36       60.78  -31.58       92.08   -0.28     +31.30
+  128        92.40       14.05  -78.35       92.34   -0.06     +78.29
+  256        92.12       10.02  -82.10       91.81   -0.31     +81.79
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.62%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.34%), and the cost varies
+by 0.35 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_alpha0.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (33s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.62%  (71s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.07%  (78s)
+  raw analog cost                       : -10.48 pts
+  after gain calibration                :  -0.03 pts (recovered +10.45)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (25s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  60.78%  (44s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.24%  (46s)
+  raw analog cost                       : -31.58 pts
+  after gain calibration                :  -0.12 pts (recovered +31.46)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  14.05%  (31s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.36%  (32s)
+  raw analog cost                       : -78.35 pts
+  after gain calibration                :  -0.04 pts (recovered +78.31)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.02%  (24s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.90%  (25s)
+  raw analog cost                       : -82.10 pts
+  after gain calibration                :  -0.22 pts (recovered +81.88)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       81.62  -10.48       92.07   -0.03     +10.45
+   64        92.36       60.78  -31.58       92.24   -0.12     +31.46
+  128        92.40       14.05  -78.35       92.36   -0.04     +78.31
+  256        92.12       10.02  -82.10       91.90   -0.22     +81.88
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.62%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.36%), and the cost varies
+by 0.19 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_alpha4.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 6-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (33s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.62%  (72s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.03%  (79s)
+  raw analog cost                       : -10.48 pts
+  after gain calibration                :  -0.07 pts (recovered +10.41)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  60.78%  (43s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.21%  (47s)
+  raw analog cost                       : -31.58 pts
+  after gain calibration                :  -0.15 pts (recovered +31.43)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  14.05%  (30s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.37%  (32s)
+  raw analog cost                       : -78.35 pts
+  after gain calibration                :  -0.03 pts (recovered +78.32)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.02%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.01%  (25s)
+  raw analog cost                       : -82.10 pts
+  after gain calibration                :  -0.11 pts (recovered +81.99)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       81.62  -10.48       92.03   -0.07     +10.41
+   64        92.36       60.78  -31.58       92.21   -0.15     +31.43
+  128        92.40       14.05  -78.35       92.37   -0.03     +78.32
+  256        92.12       10.02  -82.10       92.01   -0.11     +81.99
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.62%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.37%), and the cost varies
+by 0.12 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_alpha6.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (31s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  81.62%  (72s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.02%  (79s)
+  raw analog cost                       : -10.48 pts
+  after gain calibration                :  -0.08 pts (recovered +10.40)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (23s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  60.78%  (41s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.13%  (44s)
+  raw analog cost                       : -31.58 pts
+  after gain calibration                :  -0.23 pts (recovered +31.35)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  14.05%  (29s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.45%  (31s)
+  raw analog cost                       : -78.35 pts
+  after gain calibration                :  +0.05 pts (recovered +78.40)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (18s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.02%  (24s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.96%  (25s)
+  raw analog cost                       : -82.10 pts
+  after gain calibration                :  -0.16 pts (recovered +81.94)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       81.62  -10.48       92.02   -0.08     +10.40
+   64        92.36       60.78  -31.58       92.13   -0.23     +31.35
+  128        92.40       14.05  -78.35       92.45   +0.05     +78.40
+  256        92.12       10.02  -82.10       91.96   -0.16     +81.94
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (81.62%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.45%), and the cost varies
+by 0.28 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_alpha8.csv
+stored alpha: 8 bits (smallest of 4/6/8 within 0.1 pt of float at every M; 8 if none)
+
+=== 3 W10 + W13: correction multiply and TIA alternative (8-bit alpha) ===  22:03
+M=32:
+  total 31687.6 nJ for 553,648,128 MACs per image = 0.0572 pJ/MAC
+  energy shares (weighted per image): ADC 69.9%   drivers 10.9%   correction multiply 16.4%
+  always-on: 6601.7 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 3.54 uJ/image   vs compute 31.69 uJ/image
+  correction multiply it would replace: 5.19 uJ/image
+  0.70 TOPS   34.9 TOPS/W   0.00 TOPS/mm2
+M=64:
+  total 17574.0 nJ for 553,648,128 MACs per image = 0.0317 pJ/MAC
+  energy shares (weighted per image): ADC 63.0%   drivers 19.7%   correction multiply 14.8%
+  always-on: 1654.8 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 1.77 uJ/image   vs compute 17.57 uJ/image
+  correction multiply it would replace: 2.60 uJ/image
+  1.40 TOPS   63.0 TOPS/W   0.01 TOPS/mm2
+M=128:
+  total 10915.6 nJ for 553,648,128 MACs per image = 0.0197 pJ/MAC
+  energy shares (weighted per image): ADC 52.6%   drivers 32.9%   correction multiply 12.3%
+  always-on: 446.2 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 0.92 uJ/image   vs compute 10.92 uJ/image
+  correction multiply it would replace: 1.35 uJ/image
+  2.60 TOPS   101.4 TOPS/W   0.02 TOPS/mm2
+M=256:
+  total 7994.9 nJ for 553,648,128 MACs per image = 0.0144 pJ/MAC
+  energy shares (weighted per image): ADC 39.6%   drivers 49.5%   correction multiply 9.3%
+  always-on: 132.3 uJ/image   duty-cycled (on during its tile's reads + 5 ns wake): 0.51 uJ/image   vs compute 7.99 uJ/image
+  correction multiply it would replace: 0.74 uJ/image
+  4.46 TOPS   138.5 TOPS/W   0.04 TOPS/mm2
+
+=== 4 W2: wires, closed-form and mesh-fitted constant ===  22:03
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (32s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  80.73%  (70s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.08%  (76s)
+  raw analog cost                       : -11.37 pts
+  after gain calibration                :  -0.02 pts (recovered +11.35)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  57.73%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.00%  (45s)
+  raw analog cost                       : -34.63 pts
+  after gain calibration                :  -0.36 pts (recovered +34.27)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  12.29%  (29s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.12%  (31s)
+  raw analog cost                       : -80.11 pts
+  after gain calibration                :  -0.28 pts (recovered +79.83)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (18s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (24s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  89.88%  (26s)
+  raw analog cost                       : -82.12 pts
+  after gain calibration                :  -2.24 pts (recovered +79.88)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       80.73  -11.37       92.08   -0.02     +11.35
+   64        92.36       57.73  -34.63       92.00   -0.36     +34.27
+  128        92.40       12.29  -80.11       92.12   -0.28     +79.83
+  256        92.12       10.00  -82.12       89.88   -2.24     +79.88
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (80.73%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.12%), and the cost varies
+by 2.22 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_wire_loading.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, mesh gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (32s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  80.73%  (77s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.08%  (92s)
+  raw analog cost                       : -11.37 pts
+  after gain calibration                :  -0.02 pts (recovered +11.35)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (29s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  57.73%  (53s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.03%  (45s)
+  raw analog cost                       : -34.63 pts
+  after gain calibration                :  -0.33 pts (recovered +34.30)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  12.29%  (30s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.56%  (33s)
+  raw analog cost                       : -80.11 pts
+  after gain calibration                :  +0.16 pts (recovered +80.27)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.79%  (26s)
+  raw analog cost                       : -82.12 pts
+  after gain calibration                :  -0.33 pts (recovered +81.79)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       80.73  -11.37       92.08   -0.02     +11.35
+   64        92.36       57.73  -34.63       92.03   -0.33     +34.30
+  128        92.40       12.29  -80.11       92.56   +0.16     +80.27
+  256        92.12       10.00  -82.12       91.79   -0.33     +81.79
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (80.73%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.56%), and the cost varies
+by 0.49 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_wire_mesh.csv
+
+=== 5 BatchNorm baseline, without and with wires ===  22:34
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.10%   raw 81.62%   BN-recal 89.98%   per-column 92.02%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.36%   raw 60.78%   BN-recal 89.37%   per-column 92.13%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.40%   raw 14.05%   BN-recal 88.77%   per-column 92.45%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.12%   raw 10.02%   BN-recal 88.31%   per-column 91.96%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.10    81.62      89.98     92.02     -2.12         -0.08
+   64    92.36    60.78      89.37     92.13     -2.99         -0.23
+  128    92.40    14.05      88.77     92.45     -3.63         +0.05
+  256    92.12    10.02      88.31     91.96     -3.81         -0.16
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 3.81 pts, per-column 0.23 pts.
+BN gap averages 2.55 pts at B<128 and 3.72 pts at B>=128.
+BN recalibration degrades with tile height, as predicted: a
+per-channel scalar cannot represent per-column variation in
+G_col, and that variation grows with M. The per-column
+correction is exact and flat in M. The distinction holds.
+
+Wrote results/csv/ov_bn_nowire.csv
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.10%   raw 80.73%   BN-recal 90.20%   per-column 92.08%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.36%   raw 57.73%   BN-recal 89.41%   per-column 92.00%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.40%   raw 12.29%   BN-recal 88.96%   per-column 92.12%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.12%   raw 10.00%   BN-recal 88.23%   per-column 89.88%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.10    80.73      90.20     92.08     -1.90         -0.02
+   64    92.36    57.73      89.41     92.00     -2.95         -0.36
+  128    92.40    12.29      88.96     92.12     -3.44         -0.28
+  256    92.12    10.00      88.23     89.88     -3.89         -2.24
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 3.89 pts, per-column 2.24 pts.
+BN gap averages 2.42 pts at B<128 and 3.67 pts at B>=128.
+BN recalibration degrades with tile height, as predicted: a
+per-channel scalar cannot represent per-column variation in
+G_col, and that variation grows with M. The per-column
+correction is exact and flat in M. The distinction holds.
+
+Wrote results/csv/ov_bn_wire.csv
+
+=== 6 ADC resolution sweep (Table V) ===  23:23
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== ADC sweep: python/qat_b32.pth, B=32, 10000 images, full scale: calibrated ===
+           4-bit:  84.93%
+           5-bit:  91.64%
+           6-bit:  92.02%
+           8-bit:  92.13%
+  exact (no ADC):  92.11%
+
+=== ADC sweep: python/qat_b64.pth, B=64, 10000 images, full scale: calibrated ===
+           4-bit:  84.97%
+           5-bit:  91.54%
+           6-bit:  92.13%
+           8-bit:  92.27%
+  exact (no ADC):  92.27%
+
+=== ADC sweep: python/qat_b128.pth, B=128, 10000 images, full scale: calibrated ===
+           4-bit:  85.66%
+           5-bit:  91.77%
+           6-bit:  92.45%
+           8-bit:  92.49%
+  exact (no ADC):  92.55%
+
+=== ADC sweep: python/qat_b256.pth, B=256, 10000 images, full scale: calibrated ===
+           4-bit:  86.87%
+           5-bit:  91.36%
+           6-bit:  91.96%
+           8-bit:  92.26%
+  exact (no ADC):  92.25%
+
+==============================================================================
+DOES A TALLER TILE DEMAND A WIDER ADC?
+==============================================================================
+Top-1 (%) after gain calibration
+  B\bits        4        5        6        8    exact
+------------------------------------------------------------------------------
+      32    84.93    91.64    92.02    92.13    92.11
+      64    84.97    91.54    92.13    92.27    92.27
+     128    85.66    91.77    92.45    92.49    92.55
+     256    86.87    91.36    91.96    92.26    92.25
+------------------------------------------------------------------------------
+Read down a column: if the bits needed to stay within ~1 pt of exact grow with B,
+the ADC energy saved by amortising over more rows is partly handed back, because
+SAR energy scales as 2^N. The net efficiency curve in hw_model assumed a FIXED
+8-bit converter at every B -- if this table says otherwise, that curve needs redoing
+with per-B ADC resolution, and the 2.8x figure will shrink.
+
+Wrote results/csv/ov_adc_sweep.csv
+
+=== 7 W3: access transistor in series ===  23:56
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 1000 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.31%  (42s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  83.59%  (91s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.11%  (103s)
+  raw analog cost                       :  -8.72 pts
+  after gain calibration                :  -0.20 pts (recovered +8.52)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.26%  (30s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  65.48%  (56s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.23%  (60s)
+  raw analog cost                       : -26.78 pts
+  after gain calibration                :  -0.03 pts (recovered +26.75)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.65%  (26s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  16.04%  (38s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.41%  (41s)
+  raw analog cost                       : -76.61 pts
+  after gain calibration                :  -0.24 pts (recovered +76.37)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.29%  (25s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.07%  (24s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.97%  (24s)
+  raw analog cost                       : -82.22 pts
+  after gain calibration                :  -0.32 pts (recovered +81.90)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.31       83.59   -8.72       92.11   -0.20      +8.52
+   64        92.26       65.48  -26.78       92.23   -0.03     +26.75
+  128        92.65       16.04  -76.61       92.41   -0.24     +76.37
+  256        92.29       10.07  -82.22       91.97   -0.32     +81.90
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (83.59%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.41%), and the cost varies
+by 0.29 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_raccess1000.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 3000 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.37%  (32s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  86.93%  (69s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.27%  (75s)
+  raw analog cost                       :  -5.44 pts
+  after gain calibration                :  -0.10 pts (recovered +5.34)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.17%  (24s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  73.91%  (42s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.28%  (45s)
+  raw analog cost                       : -18.26 pts
+  after gain calibration                :  +0.11 pts (recovered +18.37)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.62%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  22.21%  (29s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.30%  (31s)
+  raw analog cost                       : -70.41 pts
+  after gain calibration                :  -0.32 pts (recovered +70.09)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.30%  (18s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.33%  (25s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.90%  (24s)
+  raw analog cost                       : -81.97 pts
+  after gain calibration                :  -0.40 pts (recovered +81.57)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.37       86.93   -5.44       92.27   -0.10      +5.34
+   64        92.17       73.91  -18.26       92.28   +0.11     +18.37
+  128        92.62       22.21  -70.41       92.30   -0.32     +70.09
+  256        92.30       10.33  -81.97       91.90   -0.40     +81.57
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (86.93%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.30%), and the cost varies
+by 0.51 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_acc_raccess3000.csv
+
+=== 8 W7: drift (1 s, 1 day, 1 month, 1 year) and sigma_nu at 1 year ===  00:30
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1s  raw  14.49%   stale-calib  92.14%   recalibrated  91.84%   (ceiling 92.40%)
+  t=    1d  raw  10.07%   stale-calib  84.88%   recalibrated  91.78%   (ceiling 92.40%)
+  t=   1mo  raw  10.01%   stale-calib  77.64%   recalibrated  91.74%   (ceiling 92.40%)
+  t=    1y  raw  10.01%   stale-calib  69.95%   recalibrated  91.61%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+  128      1s    14.49     92.14      91.84      92.40       -0.26
+  128      1d    10.07     84.88      91.78      92.40       -7.52
+  128     1mo    10.01     77.64      91.74      92.40      -14.76
+  128      1y    10.01     69.95      91.61      92.40      -22.45
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 69.95% vs 92.40% ceiling.
+Refresh gain at that point: +21.66 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_b128.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b32.pth, B=32, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.10%
+  t=    1s  raw  82.29%   stale-calib  91.95%   recalibrated  91.66%   (ceiling 92.10%)
+  t=    1d  raw  37.39%   stale-calib  82.48%   recalibrated  91.34%   (ceiling 92.10%)
+  t=   1mo  raw  23.99%   stale-calib  72.88%   recalibrated  91.32%   (ceiling 92.10%)
+  t=    1y  raw  17.23%   stale-calib  63.00%   recalibrated  91.34%   (ceiling 92.10%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+   32      1s    82.29     91.95      91.66      92.10       -0.15
+   32      1d    37.39     82.48      91.34      92.10       -9.62
+   32     1mo    23.99     72.88      91.32      92.10      -19.22
+   32      1y    17.23     63.00      91.34      92.10      -29.10
+------------------------------------------------------------------------------------
+Worst stale point: B=32, t=1y, 63.00% vs 92.10% ceiling.
+Refresh gain at that point: +28.33 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_b32.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.001, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  raw  10.00%   stale-calib  69.71%   recalibrated  91.94%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+  128      1y    10.00     69.71      91.94      92.40      -22.69
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 69.71% vs 92.40% ceiling.
+Refresh gain at that point: +22.22 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_nusigma_0.001.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  raw  10.01%   stale-calib  69.95%   recalibrated  91.61%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+  128      1y    10.01     69.95      91.61      92.40      -22.45
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 69.95% vs 92.40% ceiling.
+Refresh gain at that point: +21.66 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_nusigma_0.004.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.008, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  raw  10.01%   stale-calib  71.15%   recalibrated  90.29%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+  128      1y    10.01     71.15      90.29      92.40      -21.25
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 71.15% vs 92.40% ceiling.
+Refresh gain at that point: +19.14 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_nusigma_0.008.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.016, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=    1y  raw  10.08%   stale-calib  75.73%   recalibrated  78.91%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    raw %   stale %  recalib %  ceiling %  stale cost
+------------------------------------------------------------------------------------
+  128      1y    10.08     75.73      78.91      92.40      -16.67
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 75.73% vs 92.40% ceiling.
+Refresh gain at that point: +3.18 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/ov_drift_nusigma_0.016.csv
+
+=== 9 readout table, three comparison rows ===  03:24
+dataset: cifar10 (10 classes)
+device point: R_LRS 543, R_MID 1100, R_HRS 218587 ohm, series 0 ohm, R_s 20 ohm, sense 'split', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.11%  (32s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  76.89%  (119s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.90%  (131s)
+  raw analog cost                       : -15.22 pts
+  after gain calibration                :  -0.21 pts (recovered +15.01)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.37%  (22s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  54.36%  (69s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.32%  (75s)
+  raw analog cost                       : -38.01 pts
+  after gain calibration                :  -0.05 pts (recovered +37.96)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.44%  (21s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  11.13%  (44s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.26%  (47s)
+  raw analog cost                       : -81.31 pts
+  after gain calibration                :  -0.18 pts (recovered +81.13)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.20%  (18s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (32s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.76%  (34s)
+  raw analog cost                       : -82.20 pts
+  after gain calibration                :  -0.44 pts (recovered +81.76)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.11       76.89  -15.22       91.90   -0.21     +15.01
+   64        92.37       54.36  -38.01       92.32   -0.05     +37.96
+  128        92.44       11.13  -81.31       92.26   -0.18     +81.13
+  256        92.20       10.00  -82.20       91.76   -0.44     +81.76
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (76.89%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=64 (92.32%), and the cost varies
+by 0.39 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_rr_lowR_split.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 543, R_MID 1100, R_HRS 218587 ohm, series 0 ohm, R_s 20 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.11%  (32s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  24.94%  (67s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.11%  (74s)
+  raw analog cost                       : -67.17 pts
+  after gain calibration                :  +0.00 pts (recovered +67.17)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.37%  (22s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  11.75%  (40s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.09%  (43s)
+  raw analog cost                       : -80.62 pts
+  after gain calibration                :  -0.28 pts (recovered +80.34)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.44%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (29s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.35%  (31s)
+  raw analog cost                       : -82.44 pts
+  after gain calibration                :  -0.09 pts (recovered +82.35)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.20%  (20s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  10.00%  (23s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  92.03%  (24s)
+  raw analog cost                       : -82.20 pts
+  after gain calibration                :  -0.17 pts (recovered +82.03)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.11       24.94  -67.17       92.11   +0.00     +67.17
+   64        92.37       11.75  -80.62       92.09   -0.28     +80.34
+  128        92.44       10.00  -82.44       92.35   -0.09     +82.35
+  256        92.20       10.00  -82.20       92.03   -0.17     +82.03
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (24.94%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=128 (92.35%), and the cost varies
+by 0.28 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_rr_lowR_single.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'split', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+--- python/qat_b32.pth  block=tile_m=32 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.10%  (30s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  89.95%  (119s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.82%  (130s)
+  raw analog cost                       :  -2.15 pts
+  after gain calibration                :  -0.28 pts (recovered +1.87)
+
+--- python/qat_b64.pth  block=tile_m=64 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.36%  (22s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  87.21%  (66s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.97%  (71s)
+  raw analog cost                       :  -5.15 pts
+  after gain calibration                :  -0.39 pts (recovered +4.76)
+
+--- python/qat_b128.pth  block=tile_m=128 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.40%  (19s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  73.73%  (41s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.84%  (45s)
+  raw analog cost                       : -18.67 pts
+  after gain calibration                :  -0.56 pts (recovered +18.11)
+
+--- python/qat_b256.pth  block=tile_m=256 ---
+  10000 test images
+  19 conv layers in 'ideal' mode, 6-bit ADC, ['conv1'] kept full precision
+  FP2 digital-exact (baseline)          :  92.12%  (18s)
+  19 conv layers in 'analog' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG raw readout                    :  35.69%  (32s)
+  19 conv layers in 'corrected' mode, 6-bit ADC, ['conv1'] kept full precision
+  ANALOG + per-column gain calibration  :  91.46%  (33s)
+  raw analog cost                       : -56.43 pts
+  after gain calibration                :  -0.66 pts (recovered +55.77)
+
+====================================================================================
+DOES THE ANALOG READOUT COST ACCURACY, AND IS THE COST REAL OR CALIBRATABLE?
+====================================================================================
+  B=M  FP2 digital  raw analog    cost  calibrated    cost  recovered
+------------------------------------------------------------------------------------
+   32        92.10       89.95   -2.15       91.82   -0.28      +1.87
+   64        92.36       87.21   -5.15       91.97   -0.39      +4.76
+  128        92.40       73.73  -18.67       91.84   -0.56     +18.11
+  256        92.12       35.69  -56.43       91.46   -0.66     +55.77
+------------------------------------------------------------------------------------
+Raw readout is best at B=32 (89.95%): the shared-Rsense loading gain grows with column
+height, so the larger blocks that win on energy lose catastrophically on accuracy.
+After per-column gain calibration the best is B=64 (91.97%), and the cost varies
+by 0.38 pts across B.
+
+If the calibrated cost is ~0 at every B, then this model's entire 'analog error'
+was a deterministic scale factor and the SNR_analog column in every earlier CSV
+overstates the penalty. That is the expected outcome -- the model is noiseless, so
+every error in it is systematic. It does NOT mean a real crossbar is free: device
+variability, read noise, drift and ADC quantisation are all absent here, and they
+are what actually sets the analog floor. Say so explicitly in the paper.
+
+Wrote results/csv/ov_rr_highR_split.csv
+
+=== 10 W6: variability, 5 chips x 4 sigmas ===  04:22
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b32.pth, B=32, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 91.89%  (155s)
+    sigma=5% blind   seed 1: 92.15%  (154s)
+    sigma=5% blind   seed 2: 92.07%  (154s)
+    sigma=5% blind   seed 3: 92.09%  (154s)
+    sigma=5% blind   seed 4: 92.15%  (154s)
+    sigma=5% measured seed 0: 91.89%  (154s)
+    sigma=5% measured seed 1: 92.09%  (154s)
+    sigma=5% measured seed 2: 92.10%  (154s)
+    sigma=5% measured seed 3: 92.04%  (154s)
+    sigma=5% measured seed 4: 92.16%  (154s)
+  sigma= 5.0%  raw    nan%   blind-calib  92.07 +/- 0.10%   measured-alpha  92.06 +/- 0.09%
+    sigma=10% blind   seed 0: 91.76%  (154s)
+    sigma=10% blind   seed 1: 91.72%  (154s)
+    sigma=10% blind   seed 2: 91.67%  (154s)
+    sigma=10% blind   seed 3: 91.89%  (154s)
+    sigma=10% blind   seed 4: 91.88%  (154s)
+    sigma=10% measured seed 0: 91.78%  (154s)
+    sigma=10% measured seed 1: 91.82%  (154s)
+    sigma=10% measured seed 2: 91.66%  (154s)
+    sigma=10% measured seed 3: 91.92%  (154s)
+    sigma=10% measured seed 4: 92.04%  (154s)
+  sigma=10.0%  raw    nan%   blind-calib  91.78 +/- 0.09%   measured-alpha  91.84 +/- 0.13%
+    sigma=15% blind   seed 0: 91.24%  (154s)
+    sigma=15% blind   seed 1: 91.54%  (154s)
+    sigma=15% blind   seed 2: 91.46%  (154s)
+    sigma=15% blind   seed 3: 91.52%  (152s)
+    sigma=15% blind   seed 4: 91.84%  (154s)
+    sigma=15% measured seed 0: 91.16%  (154s)
+    sigma=15% measured seed 1: 91.48%  (154s)
+    sigma=15% measured seed 2: 91.48%  (154s)
+    sigma=15% measured seed 3: 91.69%  (154s)
+    sigma=15% measured seed 4: 91.86%  (154s)
+  sigma=15.0%  raw    nan%   blind-calib  91.52 +/- 0.19%   measured-alpha  91.53 +/- 0.24%
+    sigma=20% blind   seed 0: 90.93%  (154s)
+    sigma=20% blind   seed 1: 91.11%  (154s)
+    sigma=20% blind   seed 2: 91.11%  (154s)
+    sigma=20% blind   seed 3: 91.32%  (154s)
+    sigma=20% blind   seed 4: 91.07%  (154s)
+    sigma=20% measured seed 0: 90.87%  (154s)
+    sigma=20% measured seed 1: 91.06%  (154s)
+    sigma=20% measured seed 2: 91.02%  (154s)
+    sigma=20% measured seed 3: 91.24%  (154s)
+    sigma=20% measured seed 4: 91.36%  (154s)
+  sigma=20.0%  raw    nan%   blind-calib  91.11 +/- 0.12%   measured-alpha  91.11 +/- 0.17%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %    meas-a %
+------------------------------------------------------------------------------
+   32    5.0%      nan     92.07       92.06
+   32   10.0%      nan     91.78       91.84
+   32   15.0%      nan     91.52       91.53
+   32   20.0%      nan     91.11       91.11
+------------------------------------------------------------------------------
+
+Wrote results/csv/ov_w6_b32.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b64.pth, B=64, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 92.07%  (95s)
+    sigma=5% blind   seed 1: 91.95%  (93s)
+    sigma=5% blind   seed 2: 92.21%  (93s)
+    sigma=5% blind   seed 3: 92.03%  (93s)
+    sigma=5% blind   seed 4: 92.00%  (93s)
+    sigma=5% measured seed 0: 91.80%  (93s)
+    sigma=5% measured seed 1: 91.95%  (93s)
+    sigma=5% measured seed 2: 92.03%  (93s)
+    sigma=5% measured seed 3: 92.03%  (91s)
+    sigma=5% measured seed 4: 92.02%  (93s)
+  sigma= 5.0%  raw    nan%   blind-calib  92.05 +/- 0.09%   measured-alpha  91.97 +/- 0.09%
+    sigma=10% blind   seed 0: 91.82%  (93s)
+    sigma=10% blind   seed 1: 91.86%  (93s)
+    sigma=10% blind   seed 2: 92.12%  (93s)
+    sigma=10% blind   seed 3: 91.81%  (93s)
+    sigma=10% blind   seed 4: 91.80%  (93s)
+    sigma=10% measured seed 0: 92.01%  (93s)
+    sigma=10% measured seed 1: 91.94%  (93s)
+    sigma=10% measured seed 2: 92.09%  (93s)
+    sigma=10% measured seed 3: 91.84%  (93s)
+    sigma=10% measured seed 4: 91.62%  (93s)
+  sigma=10.0%  raw    nan%   blind-calib  91.88 +/- 0.12%   measured-alpha  91.90 +/- 0.16%
+    sigma=15% blind   seed 0: 91.57%  (93s)
+    sigma=15% blind   seed 1: 91.54%  (93s)
+    sigma=15% blind   seed 2: 91.87%  (93s)
+    sigma=15% blind   seed 3: 91.40%  (93s)
+    sigma=15% blind   seed 4: 91.32%  (93s)
+    sigma=15% measured seed 0: 91.41%  (93s)
+    sigma=15% measured seed 1: 91.40%  (93s)
+    sigma=15% measured seed 2: 91.74%  (93s)
+    sigma=15% measured seed 3: 91.47%  (93s)
+    sigma=15% measured seed 4: 91.25%  (93s)
+  sigma=15.0%  raw    nan%   blind-calib  91.54 +/- 0.19%   measured-alpha  91.45 +/- 0.16%
+    sigma=20% blind   seed 0: 91.24%  (91s)
+    sigma=20% blind   seed 1: 91.23%  (93s)
+    sigma=20% blind   seed 2: 91.54%  (93s)
+    sigma=20% blind   seed 3: 91.20%  (93s)
+    sigma=20% blind   seed 4: 90.56%  (93s)
+    sigma=20% measured seed 0: 91.31%  (94s)
+    sigma=20% measured seed 1: 90.84%  (93s)
+    sigma=20% measured seed 2: 91.46%  (93s)
+    sigma=20% measured seed 3: 91.20%  (93s)
+    sigma=20% measured seed 4: 90.81%  (93s)
+  sigma=20.0%  raw    nan%   blind-calib  91.15 +/- 0.32%   measured-alpha  91.12 +/- 0.26%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %    meas-a %
+------------------------------------------------------------------------------
+   64    5.0%      nan     92.05       91.97
+   64   10.0%      nan     91.88       91.90
+   64   15.0%      nan     91.54       91.45
+   64   20.0%      nan     91.15       91.12
+------------------------------------------------------------------------------
+
+Wrote results/csv/ov_w6_b64.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b128.pth, B=128, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 92.37%  (69s)
+    sigma=5% blind   seed 1: 92.33%  (68s)
+    sigma=5% blind   seed 2: 92.17%  (68s)
+    sigma=5% blind   seed 3: 92.48%  (68s)
+    sigma=5% blind   seed 4: 92.37%  (66s)
+    sigma=5% measured seed 0: 92.47%  (68s)
+    sigma=5% measured seed 1: 92.43%  (68s)
+    sigma=5% measured seed 2: 92.12%  (68s)
+    sigma=5% measured seed 3: 92.45%  (68s)
+    sigma=5% measured seed 4: 92.33%  (67s)
+  sigma= 5.0%  raw    nan%   blind-calib  92.34 +/- 0.10%   measured-alpha  92.36 +/- 0.13%
+    sigma=10% blind   seed 0: 92.22%  (68s)
+    sigma=10% blind   seed 1: 92.25%  (68s)
+    sigma=10% blind   seed 2: 92.12%  (68s)
+    sigma=10% blind   seed 3: 92.33%  (66s)
+    sigma=10% blind   seed 4: 92.14%  (68s)
+    sigma=10% measured seed 0: 92.19%  (68s)
+    sigma=10% measured seed 1: 92.10%  (68s)
+    sigma=10% measured seed 2: 92.13%  (68s)
+    sigma=10% measured seed 3: 92.05%  (66s)
+    sigma=10% measured seed 4: 92.29%  (68s)
+  sigma=10.0%  raw    nan%   blind-calib  92.21 +/- 0.08%   measured-alpha  92.15 +/- 0.08%
+    sigma=15% blind   seed 0: 91.91%  (68s)
+    sigma=15% blind   seed 1: 91.86%  (68s)
+    sigma=15% blind   seed 2: 91.58%  (68s)
+    sigma=15% blind   seed 3: 91.98%  (66s)
+    sigma=15% blind   seed 4: 92.06%  (68s)
+    sigma=15% measured seed 0: 91.94%  (68s)
+    sigma=15% measured seed 1: 91.65%  (68s)
+    sigma=15% measured seed 2: 91.51%  (66s)
+    sigma=15% measured seed 3: 91.91%  (68s)
+    sigma=15% measured seed 4: 92.18%  (68s)
+  sigma=15.0%  raw    nan%   blind-calib  91.88 +/- 0.16%   measured-alpha  91.84 +/- 0.23%
+    sigma=20% blind   seed 0: 91.15%  (68s)
+    sigma=20% blind   seed 1: 91.17%  (68s)
+    sigma=20% blind   seed 2: 91.06%  (66s)
+    sigma=20% blind   seed 3: 91.31%  (68s)
+    sigma=20% blind   seed 4: 91.68%  (68s)
+    sigma=20% measured seed 0: 91.06%  (68s)
+    sigma=20% measured seed 1: 91.28%  (68s)
+    sigma=20% measured seed 2: 90.85%  (66s)
+    sigma=20% measured seed 3: 91.35%  (68s)
+    sigma=20% measured seed 4: 91.57%  (68s)
+  sigma=20.0%  raw    nan%   blind-calib  91.27 +/- 0.22%   measured-alpha  91.22 +/- 0.25%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %    meas-a %
+------------------------------------------------------------------------------
+  128    5.0%      nan     92.34       92.36
+  128   10.0%      nan     92.21       92.15
+  128   15.0%      nan     91.88       91.84
+  128   20.0%      nan     91.27       91.22
+------------------------------------------------------------------------------
+
+Wrote results/csv/ov_w6_b128.csv
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 8-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== variability sweep: python/qat_b256.pth, B=256, 10000 images, 5 seed(s) per point ===
+    sigma=5% blind   seed 0: 91.96%  (57s)
+    sigma=5% blind   seed 1: 91.99%  (56s)
+    sigma=5% blind   seed 2: 91.96%  (56s)
+    sigma=5% blind   seed 3: 91.89%  (56s)
+    sigma=5% blind   seed 4: 91.96%  (58s)
+    sigma=5% measured seed 0: 92.04%  (56s)
+    sigma=5% measured seed 1: 92.06%  (56s)
+    sigma=5% measured seed 2: 92.03%  (56s)
+    sigma=5% measured seed 3: 91.60%  (56s)
+    sigma=5% measured seed 4: 91.87%  (56s)
+  sigma= 5.0%  raw    nan%   blind-calib  91.95 +/- 0.03%   measured-alpha  91.92 +/- 0.17%
+    sigma=10% blind   seed 0: 91.68%  (56s)
+    sigma=10% blind   seed 1: 91.48%  (58s)
+    sigma=10% blind   seed 2: 91.50%  (56s)
+    sigma=10% blind   seed 3: 91.75%  (56s)
+    sigma=10% blind   seed 4: 91.74%  (56s)
+    sigma=10% measured seed 0: 91.78%  (56s)
+    sigma=10% measured seed 1: 91.78%  (56s)
+    sigma=10% measured seed 2: 91.77%  (58s)
+    sigma=10% measured seed 3: 91.57%  (56s)
+    sigma=10% measured seed 4: 91.57%  (56s)
+  sigma=10.0%  raw    nan%   blind-calib  91.63 +/- 0.12%   measured-alpha  91.69 +/- 0.10%
+    sigma=15% blind   seed 0: 91.41%  (56s)
+    sigma=15% blind   seed 1: 91.40%  (56s)
+    sigma=15% blind   seed 2: 91.38%  (56s)
+    sigma=15% blind   seed 3: 91.25%  (56s)
+    sigma=15% blind   seed 4: 91.15%  (58s)
+    sigma=15% measured seed 0: 91.54%  (56s)
+    sigma=15% measured seed 1: 91.33%  (56s)
+    sigma=15% measured seed 2: 91.48%  (56s)
+    sigma=15% measured seed 3: 91.14%  (56s)
+    sigma=15% measured seed 4: 91.41%  (56s)
+  sigma=15.0%  raw    nan%   blind-calib  91.32 +/- 0.10%   measured-alpha  91.38 +/- 0.14%
+    sigma=20% blind   seed 0: 90.97%  (58s)
+    sigma=20% blind   seed 1: 90.67%  (56s)
+    sigma=20% blind   seed 2: 90.72%  (56s)
+    sigma=20% blind   seed 3: 90.61%  (56s)
+    sigma=20% blind   seed 4: 90.42%  (56s)
+    sigma=20% measured seed 0: 91.09%  (56s)
+    sigma=20% measured seed 1: 90.85%  (58s)
+    sigma=20% measured seed 2: 90.57%  (56s)
+    sigma=20% measured seed 3: 90.50%  (56s)
+    sigma=20% measured seed 4: 90.61%  (56s)
+  sigma=20.0%  raw    nan%   blind-calib  90.68 +/- 0.18%   measured-alpha  90.72 +/- 0.22%
+
+==============================================================================
+DOES THE GAIN CALIBRATION SURVIVE DEVICE VARIABILITY?
+==============================================================================
+    B   sigma    raw %   blind %    meas-a %
+------------------------------------------------------------------------------
+  256    5.0%      nan     91.95       91.92
+  256   10.0%      nan     91.63       91.69
+  256   15.0%      nan     91.32       91.38
+  256   20.0%      nan     90.68       90.72
+------------------------------------------------------------------------------
+
+Wrote results/csv/ov_w6_b256.csv
+
+=== 11 summary ===  08:29
+FP32 python/resnet18_cifar10_fp32.pth: 92.36% on 10000 test images (3s)
+ov_acc_alpha0            M32: 92.10/81.62/92.14  M64: 92.36/60.78/92.08  M128: 92.40/14.05/92.34  M256: 92.12/10.02/91.81   (ceiling/raw/calibrated)
+ov_acc_alpha4            M32: 92.10/81.62/92.07  M64: 92.36/60.78/92.24  M128: 92.40/14.05/92.36  M256: 92.12/10.02/91.90   (ceiling/raw/calibrated)
+ov_acc_alpha6            M32: 92.10/81.62/92.03  M64: 92.36/60.78/92.21  M128: 92.40/14.05/92.37  M256: 92.12/10.02/92.01   (ceiling/raw/calibrated)
+ov_acc_alpha8            M32: 92.10/81.62/92.02  M64: 92.36/60.78/92.13  M128: 92.40/14.05/92.45  M256: 92.12/10.02/91.96   (ceiling/raw/calibrated)
+chosen alpha bits: 8  -> headline = ov_acc_alpha8
+ov_acc_wire_loading      M32: 92.10/80.73/92.08  M64: 92.36/57.73/92.00  M128: 92.40/12.29/92.12  M256: 92.12/10.00/89.88   (ceiling/raw/calibrated)
+ov_acc_wire_mesh         M32: 92.10/80.73/92.08  M64: 92.36/57.73/92.03  M128: 92.40/12.29/92.56  M256: 92.12/10.00/91.79   (ceiling/raw/calibrated)
+ov_acc_raccess1000       M32: 92.31/83.59/92.11  M64: 92.26/65.48/92.23  M128: 92.65/16.04/92.41  M256: 92.29/10.07/91.97   (ceiling/raw/calibrated)
+ov_acc_raccess3000       M32: 92.37/86.93/92.27  M64: 92.17/73.91/92.28  M128: 92.62/22.21/92.30  M256: 92.30/10.33/91.90   (ceiling/raw/calibrated)
+ov_rr_lowR_split         M32: 92.11/76.89/91.90  M64: 92.37/54.36/92.32  M128: 92.44/11.13/92.26  M256: 92.20/10.00/91.76   (ceiling/raw/calibrated)
+ov_rr_lowR_single        M32: 92.11/24.94/92.11  M64: 92.37/11.75/92.09  M128: 92.44/10.00/92.35  M256: 92.20/10.00/92.03   (ceiling/raw/calibrated)
+ov_rr_highR_split        M32: 92.10/89.95/91.82  M64: 92.36/87.21/91.97  M128: 92.40/73.73/91.84  M256: 92.12/35.69/91.46   (ceiling/raw/calibrated)
+ov_bn_nowire             M32: BN 89.98  ours 92.02  raw 81.62  ceiling 92.10
+ov_bn_nowire             M64: BN 89.37  ours 92.13  raw 60.78  ceiling 92.36
+ov_bn_nowire             M128: BN 88.77  ours 92.45  raw 14.05  ceiling 92.40
+ov_bn_nowire             M256: BN 88.31  ours 91.96  raw 10.02  ceiling 92.12
+ov_bn_wire               M32: BN 90.20  ours 92.08  raw 80.73  ceiling 92.10
+ov_bn_wire               M64: BN 89.41  ours 92.00  raw 57.73  ceiling 92.36
+ov_bn_wire               M128: BN 88.96  ours 92.12  raw 12.29  ceiling 92.40
+ov_bn_wire               M256: BN 88.23  ours 89.88  raw 10.00  ceiling 92.12
+ADC  M32 4: 84.93
+ADC  M32 5: 91.64
+ADC  M32 6: 92.02
+ADC  M32 8: 92.13
+ADC  M32 exact: 92.11
+ADC  M64 4: 84.97
+ADC  M64 5: 91.54
+ADC  M64 6: 92.13
+ADC  M64 8: 92.27
+ADC  M64 exact: 92.27
+ADC  M128 4: 85.66
+ADC  M128 5: 91.77
+ADC  M128 6: 92.45
+ADC  M128 8: 92.49
+ADC  M128 exact: 92.55
+ADC  M256 4: 86.87
+ADC  M256 5: 91.36
+ADC  M256 6: 91.96
+ADC  M256 8: 92.26
+ADC  M256 exact: 92.25
+ov_drift_b128            M128 t=    1s: stale 92.14  recalib 91.84  raw 14.49  ceiling 92.40
+ov_drift_b128            M128 t=    1d: stale 84.88  recalib 91.78  raw 10.07  ceiling 92.40
+ov_drift_b128            M128 t=   1mo: stale 77.64  recalib 91.74  raw 10.01  ceiling 92.40
+ov_drift_b128            M128 t=    1y: stale 69.95  recalib 91.61  raw 10.01  ceiling 92.40
+ov_drift_b32             M32 t=    1s: stale 91.95  recalib 91.66  raw 82.29  ceiling 92.10
+ov_drift_b32             M32 t=    1d: stale 82.48  recalib 91.34  raw 37.39  ceiling 92.10
+ov_drift_b32             M32 t=   1mo: stale 72.88  recalib 91.32  raw 23.99  ceiling 92.10
+ov_drift_b32             M32 t=    1y: stale 63.00  recalib 91.34  raw 17.23  ceiling 92.10
+ov_drift_nusigma_0.001   M128 t=    1y: stale 69.71  recalib 91.94  raw 10.00  ceiling 92.40
+ov_drift_nusigma_0.004   M128 t=    1y: stale 69.95  recalib 91.61  raw 10.01  ceiling 92.40
+ov_drift_nusigma_0.008   M128 t=    1y: stale 71.15  recalib 90.29  raw 10.01  ceiling 92.40
+ov_drift_nusigma_0.016   M128 t=    1y: stale 75.73  recalib 78.91  raw 10.08  ceiling 92.40
+W6 M128 sigma 0.05: blind 92.34 +/- 0.10   measured 92.36 +/- 0.13
+W6 M128 sigma 0.10: blind 92.21 +/- 0.08   measured 92.15 +/- 0.08
+W6 M128 sigma 0.15: blind 91.88 +/- 0.16   measured 91.84 +/- 0.23
+W6 M128 sigma 0.20: blind 91.27 +/- 0.22   measured 91.22 +/- 0.25
+W6 M256 sigma 0.05: blind 91.95 +/- 0.03   measured 91.92 +/- 0.17
+W6 M256 sigma 0.10: blind 91.63 +/- 0.12   measured 91.69 +/- 0.10
+W6 M256 sigma 0.15: blind 91.32 +/- 0.10   measured 91.38 +/- 0.14
+W6 M256 sigma 0.20: blind 90.68 +/- 0.18   measured 90.72 +/- 0.22
+W6 M32 sigma 0.05: blind 92.07 +/- 0.10   measured 92.06 +/- 0.09
+W6 M32 sigma 0.10: blind 91.78 +/- 0.09   measured 91.84 +/- 0.13
+W6 M32 sigma 0.15: blind 91.52 +/- 0.19   measured 91.53 +/- 0.24
+W6 M32 sigma 0.20: blind 91.11 +/- 0.12   measured 91.11 +/- 0.17
+W6 M64 sigma 0.05: blind 92.05 +/- 0.09   measured 91.97 +/- 0.09
+W6 M64 sigma 0.10: blind 91.88 +/- 0.12   measured 91.90 +/- 0.16
+W6 M64 sigma 0.15: blind 91.54 +/- 0.19   measured 91.45 +/- 0.16
+W6 M64 sigma 0.20: blind 91.15 +/- 0.32   measured 91.12 +/- 0.26
+
+DONE  08:29

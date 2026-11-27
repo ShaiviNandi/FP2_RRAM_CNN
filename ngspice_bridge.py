@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
-"""
-ngspice_bridge.py
+"""ngspice_bridge.py
 Actually invokes ngspice as a subprocess on netlists built by
 crossbar_array_test.py, and parses its output back into the same units as
 golden_array_matmul() -- so the two can be diffed directly.
-
-This is the missing piece that closes the loop between the fast nodal-
-analysis "golden model" (crossbar_array_test.golden_array_matmul, pure
-Python, instant, used for the bulk per-layer sweep in
-benchmark_resnet18.py) and real circuit simulation (ngspice solving the
-same resistor network numerically). Since ngspice subprocess calls are
-~10-50ms each (netlist write + process spawn + parse), this is meant for
-spot-check validation of a handful of samples, not for replacing the fast
-model in the full per-layer sweep -- see validate_against_ngspice() in
-benchmark_resnet18.py for how it's actually used.
 
 WHAT this does not DO: it still only exercises the fixed-resistor
 READ-only netlist (build_array_read_netlist), i.e. DC .op steady-state
@@ -28,10 +17,7 @@ device physics."
 Usage:
     python3 ngspice_bridge.py --self-test
         Runs a small built-in sanity check (2x2 crossbar, hand-verifiable)
-        and reports nodal-vs-ngspice relative error.
-
-    from ngspice_bridge import spice_array_matmul, check_ngspice_available
-"""
+        and reports nodal-vs-ngspice relative error."""
 import argparse
 import os
 import shutil
@@ -65,13 +51,7 @@ def check_ngspice_available():
 
 
 def _parse_op_wrdata(results_path, num_vectors):
-    """Parses ngspice's `wrdata` output for a `.op` analysis. Format is a
-    single line of (x, y) pairs, one pair per requested vector, e.g. for
-    `wrdata out.txt v(blp0) v(bln0)`:
-        <x0> <y0> <x1> <y1>
-    where x is a placeholder sweep index (not meaningful for .op) and y is
-    the actual DC node voltage. Returns the list of y-values in the order
-    the vectors were requested."""
+    """Parses ngspice's `wrdata` output for a `.op` analysis."""
     with open(results_path) as f:
         vals = [float(x) for x in f.read().split()]
     if len(vals) != 2 * num_vectors:
@@ -86,11 +66,9 @@ def _parse_op_wrdata(results_path, num_vectors):
 
 def spice_array_matmul(W, activations, r_sense=20.0, vread_base=0.1, workdir=None, keep_files=False):
     """Real ngspice equivalent of crossbar_array_test.golden_array_matmul():
-    builds the same fixed-resistor READ-ONLY netlist, actually runs
-    `ngspice -b`, parses the resulting bitline voltages, and returns the
-    same list of K differential currents (I+ - I-) in the same units.
-    Raises NgspiceNotFoundError / NgspiceRunError on failure -- callers
-    should decide whether to skip or hard-fail."""
+    builds the same fixed-resistor READ-ONLY netlist, actually runs `ngspice
+    -b`, parses the resulting bitline voltages, and returns the same list of K
+    differential currents (I+ - I-) in the same units."""
     check_ngspice_available()
 
     M = len(activations)

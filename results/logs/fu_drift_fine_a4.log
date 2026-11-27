@@ -1,0 +1,39 @@
+dataset: cifar10 (10 classes)
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+activations: 4-bit DAC, clip 99.99 percentile   correction factor: 4-bit
+wires: ideal (lumped shared-sense model)
+device: cuda
+  NVIDIA GeForce RTX 4070 Laptop GPU
+
+=== drift sweep: python/qat_b128.pth, B=128, 10000 images, nu_LRS=0.01 nu_HRS=0.05 sigma_nu=0.004, 3 seed(s) ===
+  FP2 digital-exact ceiling: 92.40%
+  t=  1min  stale  91.28%   recalib  91.93%   timelaw  92.26%   (ceiling 92.40%)
+  t= 10min  stale  90.20%   recalib  91.88%   timelaw  92.17%   (ceiling 92.40%)
+  t=    1h  stale  88.89%   recalib  91.85%   timelaw  92.21%   (ceiling 92.40%)
+  t=    6h  stale  87.04%   recalib  91.74%   timelaw  92.06%   (ceiling 92.40%)
+  t=    1d  stale  84.89%   recalib  91.69%   timelaw  92.03%   (ceiling 92.40%)
+  t=   1mo  stale  77.78%   recalib  91.74%   timelaw  91.74%   (ceiling 92.40%)
+  t=    1y  stale  70.15%   recalib  91.64%   timelaw  91.65%   (ceiling 92.40%)
+
+====================================================================================
+DOES A COMPILE-TIME CALIBRATION GO STALE AS THE DEVICE DRIFTS?
+====================================================================================
+    B       t    stale %  recalib %  timelaw %  ceiling %
+------------------------------------------------------------------------------------
+  128    1min      91.28      91.93      92.26      92.40
+  128   10min      90.20      91.88      92.17      92.40
+  128      1h      88.89      91.85      92.21      92.40
+  128      6h      87.04      91.74      92.06      92.40
+  128      1d      84.89      91.69      92.03      92.40
+  128     1mo      77.78      91.74      91.74      92.40
+  128      1y      70.15      91.64      91.65      92.40
+------------------------------------------------------------------------------------
+Worst stale point: B=128, t=1y, 70.15% vs 92.40% ceiling.
+  recalib at that point: +21.49 pts.
+  timelaw at that point: +21.49 pts.
+
+`stale` holding   -> calibration is compile-time.
+only `recalib`    -> periodic read-back and refresh needed.
+neither holding   -> drift, not the divider, limits tile height.
+
+Wrote results/csv/fu_drift_fine_a4.csv

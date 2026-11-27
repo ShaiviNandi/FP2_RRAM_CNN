@@ -1,0 +1,93 @@
+/mnt/c/Users/shaiv/OneDrive - iiit-b/Desktop/IIITB/Projects/CiM/FP2_RRAM_CNN/analog_eval.py:1144: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  rel = float((y - y_fp32).abs().sum() / y_fp32.abs().sum())
+=== analog_eval self-test ===
+
+[1] Vectorised solve == crossbar_array_test.golden_array_matmul
+    M=  8 K= 4 P=3: worst relative diff 1.690e-15
+    M= 32 K=16 P=5: worst relative diff 9.090e-15
+    M= 17 K= 7 P=2: worst relative diff 9.090e-15
+    M= 64 K= 8 P=4: worst relative diff 1.380e-14
+    machine-precision agreement: True
+
+[1b] Gain calibration recovers the ideal MAC exactly
+    M=  32: raw error  29.38%  (readout retains  71.1% of ideal magnitude)   after calibration 3.29e-14%
+    M= 128: raw error  58.80%  (readout retains  41.2% of ideal magnitude)   after calibration 5.10e-14%
+    M= 256: raw error  73.67%  (readout retains  26.3% of ideal magnitude)   after calibration 7.87e-14%
+    calibration is exact to machine precision: True
+    attenuation worsens with column height, as the 1/(1+Rs*G) term predicts
+
+[1c] Dropping the K-tiling loop changes nothing
+    mode=analog    max |full - K-tiled| = 0.000e+00
+    mode=corrected max |full - K-tiled| = 0.000e+00
+    mode=ideal     max |full - K-tiled| = 0.000e+00
+
+[1d] float32 is accurate enough to replace float64
+    mode=analog    float32 vs float64 relative diff = 2.07e-07
+    mode=corrected float32 vs float64 relative diff = 2.04e-07
+    (the quantization effects under study are O(1e-1); this is O(1e-7))
+
+[1e] Batched-tile forward == per-tile loop, incl. partial tiles
+    M= 504 block=128 (4 tiles, partial) mode=analog    rel diff 0.00e+00
+    M= 504 block=128 (4 tiles, partial) mode=corrected rel diff 0.00e+00
+    M= 504 block=128 (4 tiles, partial) mode=ideal     rel diff 0.00e+00
+    M= 576 block=128 (5 tiles, partial) mode=analog    rel diff 0.00e+00
+    M= 576 block=128 (5 tiles, partial) mode=corrected rel diff 0.00e+00
+    M= 576 block=128 (5 tiles, partial) mode=ideal     rel diff 0.00e+00
+    M=  99 block= 32 (4 tiles, partial) mode=analog    rel diff 0.00e+00
+    M=  99 block= 32 (4 tiles, partial) mode=corrected rel diff 0.00e+00
+    M=  99 block= 32 (4 tiles, partial) mode=ideal     rel diff 0.00e+00
+
+[1f] Drift model behaves like a power law, and disperses
+    t=    1s  LRS retains 100.00%   HRS retains 100.00%   LRS spread  0.00%
+    t=    1h  LRS retains  92.23%   HRS retains  66.49%   LRS spread  3.26%
+    t=    1d  LRS retains  89.46%   HRS retains  56.75%   LRS spread  4.63%
+    t=   1mo  LRS retains  86.47%   HRS retains  47.84%   LRS spread  6.02%
+    t=    1y  LRS retains  84.35%   HRS retains  42.23%   LRS spread  6.94%
+    monotone decay, growing dispersion, HRS faster than LRS: True
+
+[1g] At t = t_ref drift is exactly a no-op
+    max |G(t_ref) - G(0)| = 0.000e+00
+
+[1h] Only the DISPERSED part of drift is irreducible
+     sigma_nu     stale   loading only  +refresh gain
+        0.000     7.00%         15.73%          0.05%
+        0.002     7.75%         15.92%          3.88%
+        0.004     9.55%         16.24%          7.61%
+        0.010    16.91%         20.06%         16.76%
+    Recalibrating the loading constant ALONE is worse than leaving it
+    stale: drift shrinks the weights, and that scale error dominates.
+    Folding a per-column gain into the block scale removes it. What
+    remains is exactly the cell-to-cell dispersion in nu.
+
+[2] Degenerate tiles
+    all-zero weights -> max |I| = 0.000e+00 A (must be ~0)
+    zero activations -> max |I| = 0.000e+00 A (must be 0)
+
+[3] Resistance mapping matches decompose_differential
+    w=-1.0: Rp  218587.2 (ref  218587.2)  Rn     542.8 (ref     542.8)
+    w=-0.5: Rp  218587.2 (ref  218587.2)  Rn    1099.8 (ref    1099.8)
+    w=+0.0: Rp  218587.2 (ref  218587.2)  Rn  218587.2 (ref  218587.2)
+    w=+0.5: Rp    1099.8 (ref    1099.8)  Rn  218587.2 (ref  218587.2)
+    w=+1.0: Rp     542.8 (ref     542.8)  Rn  218587.2 (ref  218587.2)
+
+[4] Block quantization partitions like weight_scale_factor
+    M=100 block=32 -> scale shape (4, 6) (expect (4, 6))
+    unique levels: [-1.0, -0.5, -0.0, 0.5, 1.0]
+    max |w/scale| in full blocks = 0.985384 (must be <= 1)
+
+[5] AnalogConv2d reproduces a hand-tiled reference
+    output shape (2, 6, 5, 5) (expect (2, 6, 5, 5))
+    relative difference vs exact FP32 conv: 33.27% (nonzero => the crossbar is actually in the path)
+
+[6] Frozen ADC full scale (calibrate_adc_fs)
+    fs shape (5, 1, 1) (expect (5, 1, 1)); calibrated on the same batch == oracle: True
+    full scale frozen on new input: True; 3x input clips: True
+    granularity='layer' gives one reference per layer: True
+
+[7] Drifted array can be ranged from its deployed (t=0) state
+    t=0 conductances differ from drifted: True; restored: True
+
+============================================================
+SELF-TEST PASSED
+============================================================

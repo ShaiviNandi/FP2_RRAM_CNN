@@ -1,0 +1,263 @@
+device point: R_LRS 54280, R_MID 109980, R_HRS 21858720 ohm, series 0 ohm, R_s 835 ohm, sense 'single', ADC full scale calibrated/tile
+wires: R_WL 0.5 ohm/cell, R_DRV 50 ohm, R_BL 0.5 ohm/cell, full mesh per tile, loading gain, 8 workers, cache /home/shaiv/.cache/fp2_wire
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 2 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 4 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 8 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 2 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 4 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 8 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 4 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 2 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 8 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 4 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 16 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 8 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+    mesh 144 x 32 tile groups: cached
+  ideal 92.42%   raw 81.99%   BN-recal 90.74%   per-column 92.19%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 2 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 4 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 2 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 4 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 4 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 8 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 2 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 16 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 4 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+    mesh 72 x 32 tile groups: cached
+  ideal 92.47%   raw 60.89%   BN-recal 90.23%   per-column 92.31%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 2 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 2 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 4 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 8 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 16 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 2 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+    mesh 36 x 32 tile groups: cached
+  ideal 92.81%   raw 12.66%   BN-recal 90.59%   per-column 92.40%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 1 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 1 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 4 tile groups: cached
+    mesh 3 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 1 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 8 tile groups: cached
+    mesh 5 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 1 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 16 tile groups: cached
+    mesh 9 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 1 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+    mesh 18 x 32 tile groups: cached
+  ideal 92.43%   raw 10.00%   BN-recal 90.27%   per-column 90.83%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.42    81.99      90.74     92.19     -1.68         -0.23
+   64    92.47    60.89      90.23     92.31     -2.24         -0.16
+  128    92.81    12.66      90.59     92.40     -2.22         -0.41
+  256    92.43    10.00      90.27     90.83     -2.16         -1.60
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 2.24 pts, per-column 1.60 pts.
+BN gap averages 1.96 pts at B<128 and 2.19 pts at B>=128.
+BN recalibration does NOT degrade appreciably with tile
+height. The 'per-layer cannot capture per-column' argument
+is not supported by this data and must be dropped. What
+survives is exactness, freedom from calibration data, and
+applicability to networks without BatchNorm.
+
+Wrote results/csv/final_bn_wire.csv

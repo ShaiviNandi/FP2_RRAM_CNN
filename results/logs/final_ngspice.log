@@ -1,0 +1,155 @@
+Building model and capturing calibration activations...
+Calibration: 16 real images from cifar10 ((16, 3, 32, 32)), activation stats captured from these.
+--skip-first-last: excluding 'conv1'
+Enumerating tiles...
+
+Tiles total 21856   already done 0   to run 21856
+ngspice invocations to run: 21856  (positions packed 8/netlist)
+MAC-reads represented: 357,040,128
+
+Calibrating wall-time on 3 representative tiles...
+  432 ms per tile-batch, 15 workers
+  estimated wall time: 10.5 min (0.17 h)
+  200/21856 tiles  10.4/s  elapsed 0.3m  ETA 34.8m  errors 0
+  400/21856 tiles  12.2/s  elapsed 0.5m  ETA 29.2m  errors 0
+  600/21856 tiles  13.1/s  elapsed 0.8m  ETA 27.0m  errors 0
+  800/21856 tiles  13.8/s  elapsed 1.0m  ETA 25.5m  errors 0
+  1000/21856 tiles  14.0/s  elapsed 1.2m  ETA 24.9m  errors 0
+  1200/21856 tiles  14.2/s  elapsed 1.4m  ETA 24.3m  errors 0
+  1400/21856 tiles  14.2/s  elapsed 1.6m  ETA 23.9m  errors 0
+  1600/21856 tiles  14.3/s  elapsed 1.9m  ETA 23.6m  errors 0
+  1800/21856 tiles  14.5/s  elapsed 2.1m  ETA 23.1m  errors 0
+  2000/21856 tiles  14.6/s  elapsed 2.3m  ETA 22.6m  errors 0
+  2200/21856 tiles  14.7/s  elapsed 2.5m  ETA 22.3m  errors 0
+  2400/21856 tiles  14.7/s  elapsed 2.7m  ETA 22.0m  errors 0
+  2600/21856 tiles  14.8/s  elapsed 2.9m  ETA 21.6m  errors 0
+  2800/21856 tiles  14.8/s  elapsed 3.1m  ETA 21.4m  errors 0
+  3000/21856 tiles  15.0/s  elapsed 3.3m  ETA 21.0m  errors 0
+  3200/21856 tiles  15.1/s  elapsed 3.5m  ETA 20.6m  errors 0
+  3400/21856 tiles  15.1/s  elapsed 3.7m  ETA 20.3m  errors 0
+  3600/21856 tiles  15.3/s  elapsed 3.9m  ETA 19.9m  errors 0
+  3800/21856 tiles  15.4/s  elapsed 4.1m  ETA 19.6m  errors 0
+  4000/21856 tiles  15.5/s  elapsed 4.3m  ETA 19.3m  errors 0
+  4200/21856 tiles  15.5/s  elapsed 4.5m  ETA 19.0m  errors 0
+  4400/21856 tiles  15.6/s  elapsed 4.7m  ETA 18.7m  errors 0
+  4600/21856 tiles  15.7/s  elapsed 4.9m  ETA 18.3m  errors 0
+  4800/21856 tiles  15.7/s  elapsed 5.1m  ETA 18.1m  errors 0
+  5000/21856 tiles  15.8/s  elapsed 5.3m  ETA 17.8m  errors 0
+  5200/21856 tiles  15.9/s  elapsed 5.5m  ETA 17.5m  errors 0
+  5400/21856 tiles  15.9/s  elapsed 5.7m  ETA 17.3m  errors 0
+  5600/21856 tiles  15.9/s  elapsed 5.9m  ETA 17.0m  errors 0
+  5800/21856 tiles  16.0/s  elapsed 6.0m  ETA 16.7m  errors 0
+  6000/21856 tiles  16.0/s  elapsed 6.2m  ETA 16.5m  errors 0
+  6200/21856 tiles  16.1/s  elapsed 6.4m  ETA 16.2m  errors 0
+  6400/21856 tiles  16.1/s  elapsed 6.6m  ETA 16.0m  errors 0
+  6600/21856 tiles  16.2/s  elapsed 6.8m  ETA 15.7m  errors 0
+  6800/21856 tiles  16.2/s  elapsed 7.0m  ETA 15.5m  errors 0
+  7000/21856 tiles  16.3/s  elapsed 7.2m  ETA 15.2m  errors 0
+  7200/21856 tiles  16.3/s  elapsed 7.4m  ETA 15.0m  errors 0
+  7400/21856 tiles  16.3/s  elapsed 7.6m  ETA 14.8m  errors 0
+  7600/21856 tiles  16.4/s  elapsed 7.7m  ETA 14.5m  errors 0
+  7800/21856 tiles  16.4/s  elapsed 7.9m  ETA 14.3m  errors 0
+  8000/21856 tiles  16.4/s  elapsed 8.1m  ETA 14.1m  errors 0
+  8200/21856 tiles  16.5/s  elapsed 8.3m  ETA 13.8m  errors 0
+  8400/21856 tiles  16.5/s  elapsed 8.5m  ETA 13.6m  errors 0
+  8600/21856 tiles  16.5/s  elapsed 8.7m  ETA 13.4m  errors 0
+  8800/21856 tiles  16.5/s  elapsed 8.9m  ETA 13.2m  errors 0
+  9000/21856 tiles  16.6/s  elapsed 9.0m  ETA 12.9m  errors 0
+  9200/21856 tiles  16.6/s  elapsed 9.2m  ETA 12.7m  errors 0
+  9400/21856 tiles  16.6/s  elapsed 9.4m  ETA 12.5m  errors 0
+  9600/21856 tiles  16.7/s  elapsed 9.6m  ETA 12.3m  errors 0
+  9800/21856 tiles  16.7/s  elapsed 9.8m  ETA 12.0m  errors 0
+  10000/21856 tiles  16.7/s  elapsed 10.0m  ETA 11.8m  errors 0
+  10200/21856 tiles  16.7/s  elapsed 10.2m  ETA 11.6m  errors 0
+  10400/21856 tiles  16.8/s  elapsed 10.3m  ETA 11.4m  errors 0
+  10600/21856 tiles  16.8/s  elapsed 10.5m  ETA 11.2m  errors 0
+  10800/21856 tiles  16.8/s  elapsed 10.7m  ETA 11.0m  errors 0
+  11000/21856 tiles  16.8/s  elapsed 10.9m  ETA 10.8m  errors 0
+  11200/21856 tiles  16.8/s  elapsed 11.1m  ETA 10.6m  errors 0
+  11400/21856 tiles  16.8/s  elapsed 11.3m  ETA 10.3m  errors 0
+  11600/21856 tiles  16.9/s  elapsed 11.5m  ETA 10.1m  errors 0
+  11800/21856 tiles  16.9/s  elapsed 11.7m  ETA 9.9m  errors 0
+  12000/21856 tiles  16.9/s  elapsed 11.8m  ETA 9.7m  errors 0
+  12200/21856 tiles  16.9/s  elapsed 12.0m  ETA 9.5m  errors 0
+  12400/21856 tiles  16.9/s  elapsed 12.2m  ETA 9.3m  errors 0
+  12600/21856 tiles  16.9/s  elapsed 12.4m  ETA 9.1m  errors 0
+  12800/21856 tiles  17.0/s  elapsed 12.6m  ETA 8.9m  errors 0
+  13000/21856 tiles  17.0/s  elapsed 12.8m  ETA 8.7m  errors 0
+  13200/21856 tiles  17.0/s  elapsed 12.9m  ETA 8.5m  errors 0
+  13400/21856 tiles  17.0/s  elapsed 13.1m  ETA 8.3m  errors 0
+  13600/21856 tiles  17.0/s  elapsed 13.3m  ETA 8.1m  errors 0
+  13800/21856 tiles  17.1/s  elapsed 13.5m  ETA 7.9m  errors 0
+  14000/21856 tiles  17.1/s  elapsed 13.7m  ETA 7.7m  errors 0
+  14200/21856 tiles  17.1/s  elapsed 13.9m  ETA 7.5m  errors 0
+  14400/21856 tiles  17.1/s  elapsed 14.0m  ETA 7.3m  errors 0
+  14600/21856 tiles  17.1/s  elapsed 14.2m  ETA 7.1m  errors 0
+  14800/21856 tiles  17.1/s  elapsed 14.4m  ETA 6.9m  errors 0
+  15000/21856 tiles  17.1/s  elapsed 14.6m  ETA 6.7m  errors 0
+  15200/21856 tiles  17.2/s  elapsed 14.8m  ETA 6.5m  errors 0
+  15400/21856 tiles  17.2/s  elapsed 14.9m  ETA 6.3m  errors 0
+  15600/21856 tiles  17.2/s  elapsed 15.1m  ETA 6.1m  errors 0
+  15800/21856 tiles  17.2/s  elapsed 15.3m  ETA 5.9m  errors 0
+  16000/21856 tiles  17.2/s  elapsed 15.5m  ETA 5.7m  errors 0
+  16200/21856 tiles  17.2/s  elapsed 15.7m  ETA 5.5m  errors 0
+  16400/21856 tiles  17.2/s  elapsed 15.8m  ETA 5.3m  errors 0
+  16600/21856 tiles  17.3/s  elapsed 16.0m  ETA 5.1m  errors 0
+  16800/21856 tiles  17.3/s  elapsed 16.2m  ETA 4.9m  errors 0
+  17000/21856 tiles  17.3/s  elapsed 16.4m  ETA 4.7m  errors 0
+  17200/21856 tiles  17.3/s  elapsed 16.6m  ETA 4.5m  errors 0
+  17400/21856 tiles  17.3/s  elapsed 16.8m  ETA 4.3m  errors 0
+  17600/21856 tiles  17.3/s  elapsed 17.0m  ETA 4.1m  errors 0
+  17800/21856 tiles  17.3/s  elapsed 17.1m  ETA 3.9m  errors 0
+  18000/21856 tiles  17.3/s  elapsed 17.3m  ETA 3.7m  errors 0
+  18200/21856 tiles  17.3/s  elapsed 17.5m  ETA 3.5m  errors 0
+  18400/21856 tiles  17.3/s  elapsed 17.7m  ETA 3.3m  errors 0
+  18600/21856 tiles  17.3/s  elapsed 17.9m  ETA 3.1m  errors 0
+  18800/21856 tiles  17.4/s  elapsed 18.0m  ETA 2.9m  errors 0
+  19000/21856 tiles  17.4/s  elapsed 18.2m  ETA 2.7m  errors 0
+  19200/21856 tiles  17.4/s  elapsed 18.4m  ETA 2.5m  errors 0
+  19400/21856 tiles  17.4/s  elapsed 18.6m  ETA 2.4m  errors 0
+  19600/21856 tiles  17.4/s  elapsed 18.8m  ETA 2.2m  errors 0
+  19800/21856 tiles  17.4/s  elapsed 19.0m  ETA 2.0m  errors 0
+  20000/21856 tiles  17.4/s  elapsed 19.1m  ETA 1.8m  errors 0
+  20200/21856 tiles  17.4/s  elapsed 19.3m  ETA 1.6m  errors 0
+  20400/21856 tiles  17.4/s  elapsed 19.5m  ETA 1.4m  errors 0
+  20600/21856 tiles  17.5/s  elapsed 19.7m  ETA 1.2m  errors 0
+  20800/21856 tiles  17.5/s  elapsed 19.9m  ETA 1.0m  errors 0
+  21000/21856 tiles  17.5/s  elapsed 20.0m  ETA 0.8m  errors 0
+  21200/21856 tiles  17.5/s  elapsed 20.2m  ETA 0.6m  errors 0
+  21400/21856 tiles  17.5/s  elapsed 20.4m  ETA 0.4m  errors 0
+  21600/21856 tiles  17.5/s  elapsed 20.6m  ETA 0.2m  errors 0
+  21800/21856 tiles  17.5/s  elapsed 20.8m  ETA 0.1m  errors 0
+  21856/21856 tiles  17.5/s  elapsed 20.8m  ETA 0.0m  errors 0
+
+Sweep finished in 20.8 min, 0 errors.
+
+Layer                      tiles  RelErr mean%  RelErr max%  P mean(uW)  P max(uW)
+----------------------------------------------------------------------------------
+layer1.0.conv1                80     1.093e-07    1.532e-07        1.80       7.40
+layer1.0.conv2                80     1.081e-07    1.547e-07        1.70       6.11
+layer1.1.conv1                80     1.097e-07    1.379e-07        4.99      25.47
+layer1.1.conv2                80     1.004e-07    1.349e-07        1.09       7.46
+layer2.0.conv1               160     1.065e-07    1.392e-07        4.69      24.71
+layer2.0.conv2               288     9.829e-08    1.434e-07        1.25       4.73
+layer2.0.downsample.0         32     1.167e-07    1.383e-07        3.22       7.92
+layer2.1.conv1               288     1.100e-07    1.352e-07        3.35      14.34
+layer2.1.conv2               288     9.167e-08    1.298e-07        0.67       3.09
+layer3.0.conv1               576     1.076e-07    1.377e-07        4.57      23.97
+layer3.0.conv2              1152     8.723e-08    1.402e-07        0.82       3.63
+layer3.0.downsample.0         64     1.142e-07    1.374e-07        3.95      13.76
+layer3.1.conv1              1152     9.603e-08    1.423e-07        1.28       9.66
+layer3.1.conv2              1152     8.719e-08    1.358e-07        0.39       2.84
+layer4.0.conv1              2304     1.089e-07    1.494e-07        2.74      31.71
+layer4.0.conv2              4608     9.199e-08    1.475e-07        1.20       7.25
+layer4.0.downsample.0        256     1.130e-07    1.387e-07        3.51      13.80
+layer4.1.conv1              4608     1.056e-07    1.521e-07        3.11      34.88
+layer4.1.conv2              4608     9.066e-08    1.486e-07        0.83       6.13
+----------------------------------------------------------------------------------
+Worst per-layer max relative error (ngspice vs nodal): 1.547e-07 %
+Total tiles simulated: 21856
+Array read power, summed over all simulated tile-reads: 39.808 mW
+Array-only read energy per MAC: 111.4944 pJ/MAC (EXCLUDES ADC/DAC/driver/digital -- see hw_model.py)
+
+[PASS] Every simulated tile agrees with the nodal model to <1e-3%. The fast model in benchmark_resnet18.py is exact for this topology, not approximately right on a lucky sample.
+
+Summary written to results/csv/ngspice_b128_single_highR_summary.csv

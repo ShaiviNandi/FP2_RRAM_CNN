@@ -1,0 +1,33 @@
+device: cuda   dataset: cifar10
+
+=== B=32, checkpoint python/qat_b32.pth ===
+  ideal 92.42%   raw 78.73%   BN-recal 90.56%   per-column 92.56%
+
+=== B=64, checkpoint python/qat_b64.pth ===
+  ideal 92.47%   raw 57.61%   BN-recal 90.07%   per-column 92.24%
+
+=== B=128, checkpoint python/qat_b128.pth ===
+  ideal 92.81%   raw 11.50%   BN-recal 90.28%   per-column 92.61%
+
+=== B=256, checkpoint python/qat_b256.pth ===
+  ideal 92.43%   raw 10.00%   BN-recal 90.08%   per-column 92.13%
+
+====================================================================================
+BN RECALIBRATION vs PER-COLUMN LOADING-GAIN CALIBRATION
+====================================================================================
+  B=M    ideal      raw   BN-recal   per-col    BN gap   per-col gap
+------------------------------------------------------------------------------------
+   32    92.42    78.73      90.56     92.56     -1.86         +0.14
+   64    92.47    57.61      90.07     92.24     -2.40         -0.23
+  128    92.81    11.50      90.28     92.61     -2.53         -0.20
+  256    92.43    10.00      90.08     92.13     -2.35         -0.30
+------------------------------------------------------------------------------------
+Worst gap to ceiling:  BN recalibration 2.53 pts, per-column 0.30 pts.
+BN gap averages 2.13 pts at B<128 and 2.44 pts at B>=128.
+BN recalibration does NOT degrade appreciably with tile
+height. The 'per-layer cannot capture per-column' argument
+is not supported by this data and must be dropped. What
+survives is exactness, freedom from calibration data, and
+applicability to networks without BatchNorm.
+
+Wrote results/csv/bn_baseline_calibrated_b128.csv

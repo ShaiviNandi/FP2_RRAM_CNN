@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""
-recover_drift_csv.py
+"""recover_drift_csv.py
 Rebuild drift.csv from logs/drift.log.
 
-The drift sweep completed but the summary printer crashed before the CSV was
-written (a guard tested for acc_ideal, which the drift rows also carry, so they
-fell into the accuracy printer and hit a KeyError on acc_analog). The numbers
-are all in the log; this parses them back out rather than spending another two
-hours of GPU time.
-
-    python3 recover_drift_csv.py logs/drift.log drift.csv
-"""
+    python3 recover_drift_csv.py logs/drift.log drift.csv"""
 import csv
 import re
 import sys
